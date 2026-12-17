@@ -6,7 +6,7 @@ import { logEvent } from '@/lib/logger';
 import { getStudioStore } from '@/lib/studioStore';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_placeholder_key', {
-  apiVersion: '2026-08-26.dahlia',
+  apiVersion: '2026-06-24.dahlia',
 });
 
 export const dynamic = 'force-dynamic';
