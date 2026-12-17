@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase';
 import { logEvent } from '@/lib/logger';
+import { updateStudioStore } from '@/lib/studioStore';
 
 export async function POST(req: Request): Promise<Response> {
   try {
@@ -91,6 +92,15 @@ export async function POST(req: Request): Promise<Response> {
         created_at: new Date().toISOString()
       };
     }
+
+    await updateStudioStore((curr) => ({
+      ...curr,
+      fallbackRequests: curr.fallbackRequests.map((r) =>
+        r.id === requestId
+          ? { ...r, status: 'completed', download_url: downloadUrl || null }
+          : r
+      ),
+    }));
 
     // 7. Log completion event
     const userName = user.firstName 

@@ -27,9 +27,11 @@ export const DEFAULT_NAVIGATION: Record<string, CMSNavigation> = {
     id: 'nav-main',
     location: 'main',
     items: [
+      { id: 'n-0', label: 'Home', href: '/' },
       { id: 'n-1', label: 'Services', href: '/services' },
       { id: 'n-2', label: 'Portfolio', href: '/portfolio' },
-      { id: 'n-3', label: 'Store', href: '/store', badge: 'Hot' },
+      { id: 'n-3', label: 'Store', href: '/store' },
+      { id: 'n-partners', label: 'Partners', href: '/partners' },
       { id: 'n-4', label: 'About', href: '/about' },
       { id: 'n-5', label: 'Contact', href: '/contact' }
     ],
@@ -51,7 +53,7 @@ export const DEFAULT_NAVIGATION: Record<string, CMSNavigation> = {
 export const DEFAULT_FOOTER: CMSFooter = {
   siteName: 'Eternals Studio',
   logoUrl: '/eternals-logo.jpg',
-  description: 'Where Ideas Become Reality. We build high-performance web applications, striking graphical assets, and immersive 3D models.',
+  description: 'Bespoke brand systems, motion graphics, 3D assets, and custom web applications crafted for esports organizations, creators, and modern companies.',
   copyrightText: `© ${new Date().getFullYear()} Eternals Studio. All rights reserved.`,
   columns: [
     {
@@ -61,7 +63,8 @@ export const DEFAULT_FOOTER: CMSFooter = {
         { id: 'fcl-1', label: 'Home', href: '/' },
         { id: 'fcl-2', label: 'Services', href: '/services' },
         { id: 'fcl-3', label: 'Portfolio', href: '/portfolio' },
-        { id: 'fcl-4', label: 'Store', href: '/store' }
+        { id: 'fcl-4', label: 'Store', href: '/store' },
+        { id: 'fcl-client', label: 'Client Portal', href: '/client' }
       ]
     },
     {
@@ -69,9 +72,8 @@ export const DEFAULT_FOOTER: CMSFooter = {
       title: 'Company',
       links: [
         { id: 'fcl-5', label: 'About Us', href: '/about' },
-        { id: 'fcl-6', label: 'Team Portal', href: '/team' },
-        { id: 'fcl-7', label: 'Partners', href: '/partners' },
-        { id: 'fcl-8', label: 'Contact', href: '/contact' }
+        { id: 'fcl-7', label: 'Loyalty & Partner Program', href: '/partners' },
+        { id: 'fcl-8', label: 'Contact & Project Briefs', href: '/contact' }
       ]
     },
     {
@@ -84,7 +86,7 @@ export const DEFAULT_FOOTER: CMSFooter = {
     }
   ],
   socialLinks: {
-    twitter: 'https://twitter.com/eternals',
+    twitter: 'https://x.com/EternalsVisual',
     github: 'https://github.com',
     discord: 'https://discord.gg/eternals'
   }

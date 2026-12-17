@@ -1,45 +1,135 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { useUser } from '@clerk/nextjs';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
 import { useSiteContent } from '../../context/SiteContentContext';
-import { Mail, Phone, Share2, Shield, Send, CheckCircle2, FileText, Briefcase } from 'lucide-react';
+import {
+  Phone,
+  Share2,
+  Shield,
+  Send,
+  CheckCircle2,
+  FileText,
+  Briefcase,
+  LifeBuoy,
+  Upload,
+  X,
+  Paperclip,
+  Loader2,
+  ArrowRight,
+  AlertCircle,
+} from 'lucide-react';
 
-export default function Contact() {
+interface PendingAttachment {
+  id: string;
+  name: string;
+  url: string;
+  size: number;
+  type: string;
+  uploaded_at: string;
+}
+
+export default function ContactPage() {
+  const { user, isSignedIn } = useUser();
   const { siteContent } = useSiteContent();
+
   const [formType, setFormType] = useState<'inquiry' | 'request'>('inquiry');
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
     email: '',
     company: '',
+    inquiryCategory: 'support',
+    serviceCategory: 'Branding & Visual Identity',
+    budget: '$250 – $500',
+    timeline: '1–2 Weeks',
     subject: '',
     message: '',
     phone: '',
     fileUrl: '',
   });
+
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [showSuccess, setShowSuccess] = useState<boolean>(false);
+  const [submittedType, setSubmittedType] = useState<'inquiry' | 'request'>('inquiry');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isOrganization, setIsOrganization] = useState<boolean>(false);
+
+  // Auto-prefill signed-in user info so Project Requests match Client Portal email cleanly
+  useEffect(() => {
+    if (isSignedIn && user) {
+      setFormData((prev) => ({
+        ...prev,
+        firstName: prev.firstName || user.firstName || '',
+        lastName: prev.lastName || user.lastName || '',
+        email: prev.email || user.emailAddresses?.[0]?.emailAddress || '',
+      }));
+    }
+  }, [isSignedIn, user]);
+
+  const handleFileAttach = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setErrorMessage('Reference attachment must be under 10MB (or paste a Google Drive / Figma link).');
+      return;
+    }
+    setErrorMessage(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const att: PendingAttachment = {
+        id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: file.name,
+        url: reader.result as string,
+        size: file.size,
+        type: file.type || 'application/octet-stream',
+        uploaded_at: new Date().toISOString(),
+      };
+      setAttachments((prev) => [att, ...prev]);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setErrorMessage(null);
+
     try {
       const isRequest = formType === 'request';
       const endpoint = isRequest ? '/api/requests' : '/api/contact';
-      
-      const payload = isRequest ? {
-        clientName: `${formData.firstName} ${formData.lastName}`.trim(),
-        clientEmail: formData.email,
-        clientPhone: formData.phone,
-        subject: isOrganization && formData.company ? `[${formData.company}] ${formData.subject}` : formData.subject,
-        description: formData.message,
-        fileUrl: formData.fileUrl,
-        scopeType: isOrganization ? 'organization' : 'personal',
-        organizationName: isOrganization ? formData.company : '',
-      } : formData;
+
+      const payload = isRequest
+        ? {
+            clientName: `${formData.firstName} ${formData.lastName}`.trim(),
+            clientEmail: formData.email.trim(),
+            clientPhone: formData.phone.trim(),
+            subject:
+              isOrganization && formData.company.trim()
+                ? `[${formData.company.trim()}] ${formData.subject.trim()}`
+                : formData.subject.trim(),
+            description: formData.message.trim(),
+            serviceCategory: formData.serviceCategory,
+            budget: formData.budget,
+            timeline: formData.timeline,
+            fileUrl: formData.fileUrl.trim(),
+            scopeType: isOrganization ? 'organization' : 'personal',
+            organizationName: isOrganization ? formData.company.trim() : '',
+            attachments,
+          }
+        : {
+            firstName: formData.firstName.trim(),
+            lastName: formData.lastName.trim(),
+            email: formData.email.trim(),
+            company: formData.company.trim(),
+            inquiryCategory: formData.inquiryCategory,
+            subject: formData.subject.trim(),
+            message: formData.message.trim(),
+          };
 
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -47,71 +137,88 @@ export default function Contact() {
         body: JSON.stringify(payload),
       });
       const data = await res.json();
-      if (res.ok) {
-        setShowSuccess(true);
-        if (isRequest && data.request) {
-          const localRequests = JSON.parse(localStorage.getItem('localCustomRequests') || '[]');
-          localStorage.setItem('localCustomRequests', JSON.stringify([data.request, ...localRequests]));
-        }
-        setFormData({
-          firstName: '',
-          lastName: '',
-          email: '',
-          company: '',
-          subject: '',
-          message: '',
-          phone: '',
-          fileUrl: '',
-        });
-      } else {
-        throw new Error(data.error || 'Failed to submit message');
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Submission failed. Please verify your details.');
       }
+
+      if (isRequest && data.request) {
+        try {
+          const localRequests = JSON.parse(localStorage.getItem('localCustomRequests') || '[]');
+          localStorage.setItem(
+            'localCustomRequests',
+            JSON.stringify([data.request, ...localRequests])
+          );
+        } catch {}
+      }
+
+      setSubmittedType(formType);
+      setShowSuccess(true);
+      setAttachments([]);
+      setFormData((prev) => ({
+        ...prev,
+        company: '',
+        subject: '',
+        message: '',
+        phone: '',
+        fileUrl: '',
+      }));
     } catch (err: any) {
-      alert(err.message || 'Submission failed');
+      setErrorMessage(err.message || 'Unable to submit right now. Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setFormData({
-      ...formData,
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+  ) => {
+    setFormData((prev) => ({
+      ...prev,
       [e.target.id]: e.target.value,
-    });
+    }));
   };
+
+  const supportEmail = siteContent.contactPage.supportEmail || 'Support@eternals.studio';
+  const businessEmail =
+    siteContent.contactPage.businessEmail ||
+    siteContent.contactPage.email ||
+    'Eternalsanctuarygg@gmail.com';
 
   return (
     <>
       <Navbar />
 
-      <main className="flex-1 relative overflow-hidden bg-transparent text-slate-900 dark:text-slate-50 py-16 px-6 sm:px-8">
-        
+      <main className="flex-1 relative overflow-hidden bg-transparent text-slate-900 dark:text-slate-50 py-14 px-6 sm:px-8">
         {/* Header */}
-        <section className="mx-auto max-w-7xl relative z-10 text-center flex flex-col items-center gap-4 py-8 mb-12">
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
-            Contact <span className="bg-gradient-to-r from-teal-400 to-indigo-500 bg-clip-text text-transparent">Us</span>
+        <section className="mx-auto max-w-7xl relative z-10 pb-10 mb-10 border-b border-slate-200/70 dark:border-white/10 space-y-3">
+          <span className="font-mono text-xs uppercase tracking-[0.22em] text-slate-700 dark:text-[#00FFDF] font-semibold">
+            // Direct Desk &amp; Project Intake
+          </span>
+          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-slate-950 dark:text-white">
+            Contact Eternals Studio
           </h1>
-          <p className="text-lg font-medium text-slate-500 dark:text-slate-400 max-w-xl">
-            Get in touch with our design and development team or submit a project specification request directly to the studio.
+          <p className="text-base text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
+            Reach our support desk for existing orders, or submit a structured Project Request to receive a quote and track progress directly in your Client Portal.
           </p>
         </section>
 
         {/* 2-Column Layout */}
-        <section className="mx-auto max-w-7xl relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-8 items-start mb-20">
-          
-          {/* Left Form Card */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/50 rounded-3xl p-8 shadow-sm">
-            
-            {/* Form Type Tab Selector */}
+        <section className="mx-auto max-w-7xl relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start mb-16">
+          {/* Left Form Card (7 cols) */}
+          <div className="lg:col-span-7 studio-card rounded-2xl p-7 sm:p-9">
             {!showSuccess && (
-              <div className="grid grid-cols-2 gap-2 mb-8 bg-slate-100 dark:bg-slate-950 p-1.5 rounded-xl border border-slate-200/30 dark:border-slate-800/30">
+              <div className="grid grid-cols-2 gap-2 mb-7 bg-slate-100 dark:bg-black p-1.5 rounded-xl border border-slate-200/60 dark:border-white/10">
                 <button
                   type="button"
-                  onClick={() => setFormType('inquiry')}
-                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                  onClick={() => {
+                    setFormType('inquiry');
+                    setErrorMessage(null);
+                  }}
+                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg font-mono uppercase tracking-wider text-xs font-bold transition-all cursor-pointer ${
                     formType === 'inquiry'
-                      ? 'bg-white dark:bg-slate-900 shadow-sm text-teal-600 dark:text-teal-400'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-350'
+                      ? 'bg-white dark:bg-[#00FFDF] shadow-sm text-slate-900 dark:text-black'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   <FileText size={14} />
@@ -119,11 +226,14 @@ export default function Contact() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFormType('request')}
-                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                  onClick={() => {
+                    setFormType('request');
+                    setErrorMessage(null);
+                  }}
+                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg font-mono uppercase tracking-wider text-xs font-bold transition-all cursor-pointer ${
                     formType === 'request'
-                      ? 'bg-white dark:bg-slate-900 shadow-sm text-teal-600 dark:text-teal-400'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-350'
+                      ? 'bg-white dark:bg-[#00FFDF] shadow-sm text-slate-900 dark:text-black'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   <Briefcase size={14} />
@@ -133,159 +243,302 @@ export default function Contact() {
             )}
 
             {showSuccess ? (
-              <div className="flex flex-col items-center text-center gap-4 py-16">
-                <CheckCircle2 size={56} className="text-teal-500" />
-                <h3 className="text-xl font-extrabold">Submission Sent!</h3>
-                <p className="text-sm font-medium text-slate-500 dark:text-slate-400 max-w-sm">
-                  {formType === 'request'
-                    ? 'Your project request has been logged successfully. Our administrators will review the details and delegate it to the team portal.'
-                    : 'Thank you for contacting Eternals Studio. A member of our support team will reply inside 24 to 48 hours.'}
+              <div className="flex flex-col items-center text-center gap-4 py-14">
+                <CheckCircle2 size={52} className="text-[#00FFDF]" />
+                <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                  {submittedType === 'request'
+                    ? 'Project Request Logged'
+                    : 'Inquiry Received'}
+                </h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md leading-relaxed">
+                  {submittedType === 'request'
+                    ? 'Your brief is now in our review queue. You can track quote preparation, invoices, and deliverables directly inside your Client Portal.'
+                    : 'Thank you for reaching out. A member of our team will respond within 24 to 48 hours.'}
                 </p>
-                <button
-                  onClick={() => setShowSuccess(false)}
-                  className="mt-4 px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-600 text-white font-bold text-xs transition-colors cursor-pointer"
-                >
-                  Send Another Submission
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-3 mt-3">
+                  <Link
+                    href="/client"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#00FFDF] hover:bg-[#00E6C8] text-black font-mono uppercase tracking-wider font-bold text-xs transition-all"
+                  >
+                    <span>Open Client Portal</span>
+                    <ArrowRight size={14} />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setShowSuccess(false)}
+                    className="px-5 py-2.5 rounded-lg border border-slate-200 dark:border-white/15 hover:bg-slate-100 dark:hover:bg-white/10 font-mono uppercase tracking-wider text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Send Another Submission
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-                <div className="grid grid-cols-2 gap-4">
+                {errorMessage && (
+                  <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 text-xs font-semibold text-red-500 flex items-center gap-2">
+                    <AlertCircle size={15} className="shrink-0" />
+                    <span>{errorMessage}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="firstName" className="text-xs font-bold text-slate-600 dark:text-slate-400">First Name</label>
+                    <label htmlFor="firstName" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      First Name *
+                    </label>
                     <input
                       type="text"
                       id="firstName"
                       value={formData.firstName}
                       onChange={handleChange}
                       placeholder="First Name"
-                      className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 transition-all"
+                      className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-sm focus:outline-none focus:border-teal-500"
                       required
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="lastName" className="text-xs font-bold text-slate-600 dark:text-slate-400">Last Name</label>
+                    <label htmlFor="lastName" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      Last Name
+                    </label>
                     <input
                       type="text"
                       id="lastName"
                       value={formData.lastName}
                       onChange={handleChange}
                       placeholder="Last Name"
-                      className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 transition-all"
-                      required
+                      className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-sm focus:outline-none focus:border-teal-500"
                     />
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="email" className="text-xs font-bold text-slate-600 dark:text-slate-400">Email Address</label>
-                  <input
-                    type="email"
-                    id="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    placeholder="name@company.com"
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 transition-all"
-                    required
-                  />
-                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="email" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      Email Address *
+                    </label>
+                    <input
+                      type="email"
+                      id="email"
+                      value={formData.email}
+                      onChange={handleChange}
+                      placeholder="you@domain.com"
+                      className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-sm focus:outline-none focus:border-teal-500"
+                      required
+                    />
+                  </div>
 
-                {formType === 'request' && (
-                  <div className="flex flex-col gap-5">
+                  {formType === 'inquiry' ? (
                     <div className="flex flex-col gap-1.5">
-                      <label htmlFor="phone" className="text-xs font-bold text-slate-600 dark:text-slate-400">Phone Number (For Callback)</label>
+                      <label htmlFor="inquiryCategory" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                        Inquiry Department
+                      </label>
+                      <select
+                        id="inquiryCategory"
+                        value={formData.inquiryCategory}
+                        onChange={handleChange}
+                        className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-sm focus:outline-none focus:border-teal-500"
+                      >
+                        <option value="support">Customer Support (Orders / Portal)</option>
+                        <option value="business">Business Inquiries &amp; Quotes</option>
+                        <option value="partnerships">Loyalty &amp; Partnership Programs</option>
+                        <option value="general">General Question</option>
+                      </select>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="phone" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                        Phone or Discord Handle
+                      </label>
                       <input
-                        type="tel"
+                        type="text"
                         id="phone"
                         value={formData.phone}
                         onChange={handleChange}
-                        placeholder="(555) 000-0000"
-                        className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 transition-all"
-                        required
+                        placeholder="(555) 000-0000 or @discord"
+                        className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-sm focus:outline-none focus:border-teal-500"
                       />
                     </div>
+                  )}
+                </div>
 
-                    <div className="flex flex-col gap-3">
-                      <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-bold text-slate-600 dark:text-slate-400">
+                {formType === 'request' && (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                      <div className="flex flex-col gap-1.5">
+                        <label htmlFor="serviceCategory" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                          Discipline
+                        </label>
+                        <select
+                          id="serviceCategory"
+                          value={formData.serviceCategory}
+                          onChange={handleChange}
+                          className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-xs focus:outline-none focus:border-teal-500"
+                        >
+                          <option>Branding &amp; Visual Identity</option>
+                          <option>Web App &amp; Storefront</option>
+                          <option>Motion &amp; Broadcast Pack</option>
+                          <option>3D Modeling &amp; Renders</option>
+                          <option>Custom Full Package</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <label htmlFor="budget" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                          Target Budget
+                        </label>
+                        <select
+                          id="budget"
+                          value={formData.budget}
+                          onChange={handleChange}
+                          className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-xs focus:outline-none focus:border-teal-500"
+                        >
+                          <option>Under $250</option>
+                          <option>$250 – $500</option>
+                          <option>$500 – $1,500</option>
+                          <option>$1,500 – $5,000</option>
+                          <option>$5,000+ Enterprise</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <label htmlFor="timeline" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                          Timeline
+                        </label>
+                        <select
+                          id="timeline"
+                          value={formData.timeline}
+                          onChange={handleChange}
+                          className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-xs focus:outline-none focus:border-teal-500"
+                        >
+                          <option>Rush (48–72 Hours)</option>
+                          <option>1–2 Weeks</option>
+                          <option>2–4 Weeks</option>
+                          <option>Flexible</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2.5 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
+                      <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-slate-700 dark:text-slate-300">
                         <input
                           type="checkbox"
                           checked={isOrganization}
                           onChange={(e) => setIsOrganization(e.target.checked)}
-                          className="rounded border-slate-300 text-teal-655 focus:ring-teal-500 h-4 w-4"
+                          className="rounded accent-teal-500 h-4 w-4"
                         />
-                        <span>Submit request on behalf of an Organization / Company?</span>
+                        <span>Submitting on behalf of an Organization / Team / Company</span>
                       </label>
 
                       {isOrganization && (
-                        <div className="flex flex-col gap-1.5 animate-fadeIn">
-                          <label htmlFor="company" className="text-xs font-bold text-slate-600 dark:text-slate-400">Organization / Company Name</label>
-                          <input
-                            type="text"
-                            id="company"
-                            value={formData.company}
-                            onChange={handleChange}
-                            placeholder="e.g. Sentinels Esports"
-                            className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 transition-all"
-                            required={isOrganization}
-                          />
-                        </div>
+                        <input
+                          type="text"
+                          id="company"
+                          value={formData.company}
+                          onChange={handleChange}
+                          placeholder="Organization or Team Name *"
+                          className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs focus:outline-none focus:border-teal-500"
+                          required={isOrganization}
+                        />
                       )}
                     </div>
-                  </div>
+                  </>
                 )}
 
                 {formType === 'inquiry' && (
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="company" className="text-xs font-bold text-slate-600 dark:text-slate-400">Company (Optional)</label>
+                    <label htmlFor="company" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      Organization / Brand (Optional)
+                    </label>
                     <input
                       type="text"
                       id="company"
                       value={formData.company}
                       onChange={handleChange}
-                      placeholder="Your Company"
-                      className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 transition-all"
+                      placeholder="Your Brand or Team"
+                      className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-sm focus:outline-none focus:border-teal-500"
                     />
                   </div>
                 )}
 
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="subject" className="text-xs font-bold text-slate-600 dark:text-slate-400">Project Subject / Topic</label>
+                  <label htmlFor="subject" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    {formType === 'request' ? 'Project Title *' : 'Subject *'}
+                  </label>
                   <input
                     type="text"
                     id="subject"
                     value={formData.subject}
                     onChange={handleChange}
-                    placeholder={formType === 'request' ? "e.g. Esports Team Branding Package" : "e.g. General Inquiry"}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 transition-all"
+                    placeholder={
+                      formType === 'request'
+                        ? 'e.g. Esports Team Rebrand & Animated Stream Suite'
+                        : 'How can we help?'
+                    }
+                    className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-sm focus:outline-none focus:border-teal-500"
                     required
                   />
                 </div>
 
                 {formType === 'request' && (
-                  <div className="flex flex-col gap-1.5">
-                    <label htmlFor="fileUrl" className="text-xs font-bold text-slate-600 dark:text-slate-400">Reference File Link (Drive, Dropbox, Figma)</label>
-                    <input
-                      type="url"
-                      id="fileUrl"
-                      value={formData.fileUrl}
-                      onChange={handleChange}
-                      placeholder="https://drive.google.com/..."
-                      className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 transition-all"
-                    />
+                  <div className="space-y-2.5">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block">
+                      Reference Files or Brief Link (Optional)
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        id="fileUrl"
+                        value={formData.fileUrl}
+                        onChange={handleChange}
+                        placeholder="Paste Google Drive, Figma, or Dropbox URL..."
+                        className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-xs focus:outline-none focus:border-teal-500"
+                      />
+                      <label className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 hover:border-teal-500 text-xs font-bold cursor-pointer shrink-0">
+                        <Upload size={13} className="text-teal-500" />
+                        <span>Attach File</span>
+                        <input type="file" onChange={handleFileAttach} className="hidden" />
+                      </label>
+                    </div>
+                    {attachments.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {attachments.map((att) => (
+                          <span
+                            key={att.id}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-500/10 border border-teal-500/25 text-xs text-teal-600 dark:text-teal-400 font-medium"
+                          >
+                            <Paperclip size={11} />
+                            <span className="truncate max-w-[180px]">{att.name}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAttachments((prev) => prev.filter((a) => a.id !== att.id))
+                              }
+                              className="hover:text-red-400 cursor-pointer"
+                            >
+                              <X size={12} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="message" className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                    {formType === 'request' ? 'Project Requirements & Scope Details' : 'Message'}
+                  <label htmlFor="message" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    {formType === 'request' ? 'Project Scope & Requirements *' : 'Message *'}
                   </label>
                   <textarea
                     id="message"
                     rows={5}
                     value={formData.message}
                     onChange={handleChange}
-                    placeholder={formType === 'request' ? "Describe the scope of work, timeline constraints, aesthetic styles, or custom formats required..." : "Describe your design or development goals..."}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 transition-all resize-none"
+                    placeholder={
+                      formType === 'request'
+                        ? 'Outline deliverables, visual direction, dimensions/formats, or links to inspiration...'
+                        : 'Describe your question or how our team can assist...'
+                    }
+                    className="px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 text-sm focus:outline-none focus:border-teal-500 resize-none"
                     required
                   />
                 </div>
@@ -293,68 +546,121 @@ export default function Contact() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-teal-500 hover:bg-teal-600 text-white font-bold text-sm py-3 mt-2 shadow-md shadow-teal-500/10 disabled:opacity-50 transition-all cursor-pointer"
+                  className="flex items-center justify-center gap-2 rounded-lg bg-[#00FFDF] hover:bg-[#00E6C8] text-black font-mono uppercase tracking-[0.08em] font-bold text-xs py-3.5 mt-1 shadow-[0_0_24px_rgba(0,255,223,0.18)] disabled:opacity-50 transition-all cursor-pointer"
                 >
-                  <Send size={16} />
-                  <span>{submitting ? 'Submitting...' : formType === 'request' ? 'Submit Project Request' : 'Send Message'}</span>
+                  {submitting ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <Send size={15} />
+                  )}
+                  <span>
+                    {submitting
+                      ? 'Submitting...'
+                      : formType === 'request'
+                        ? 'Submit Project Request'
+                        : 'Send Inquiry'}
+                  </span>
                 </button>
               </form>
             )}
           </div>
 
-          {/* Right Info Stack */}
-          <div className="flex flex-col gap-6 w-full">
-            {/* Card 1 */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/50 rounded-2xl p-6 shadow-sm flex items-center gap-4">
-              <div className="h-10 w-10 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center">
-                <Mail size={18} />
+          {/* Right Info Stack (5 cols) — Distinct Support Email vs Business Email */}
+          <div className="lg:col-span-5 flex flex-col gap-5 w-full">
+            {/* Support Email Card */}
+            <div className="studio-card rounded-2xl p-6 flex items-start gap-4 border-l-4 border-l-[#00FFDF]">
+              <div className="h-11 w-11 rounded-lg bg-[#00FFDF]/10 text-slate-900 dark:text-[#00FFDF] flex items-center justify-center shrink-0">
+                <LifeBuoy size={20} />
               </div>
-              <div className="flex flex-col">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Email Support</span>
-                <a href={`mailto:${siteContent.contactPage.email}`} className="font-extrabold text-sm hover:text-teal-500 transition-colors">
-                  {siteContent.contactPage.email}
+              <div className="flex flex-col gap-1">
+                <span className="font-mono text-[11px] font-semibold text-slate-800 dark:text-[#00FFDF] uppercase tracking-wider">
+                  Customer Support Email
+                </span>
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className="font-bold text-base text-slate-900 dark:text-white hover:text-[#00FFDF] transition-colors"
+                >
+                  {supportEmail}
                 </a>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  For order downloads, Client Portal assistance, billing help, and technical support.
+                </p>
               </div>
             </div>
 
-            {/* Card 2 */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/50 rounded-2xl p-6 shadow-sm flex items-center gap-4">
-              <div className="h-10 w-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                <Phone size={18} />
+            {/* Business Email Card */}
+            <div className="studio-card rounded-2xl p-6 flex items-start gap-4 border-l-4 border-l-[#7F27FF]">
+              <div className="h-11 w-11 rounded-lg bg-[#7F27FF]/15 text-[#C499FF] flex items-center justify-center shrink-0">
+                <Briefcase size={20} />
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="font-mono text-[11px] font-semibold text-[#C499FF] uppercase tracking-wider">
+                  Business Inquiries Only
+                </span>
+                <a
+                  href={`mailto:${businessEmail}`}
+                  className="font-bold text-base text-slate-900 dark:text-white hover:text-[#C499FF] transition-colors break-all"
+                >
+                  {businessEmail}
+                </a>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Dedicated exclusively to business deals — custom project quotes, loyalty &amp; partnership programs, and commercial inquiries.
+                </p>
+              </div>
+            </div>
+
+            {/* Direct Phone */}
+            <div className="studio-card rounded-2xl p-5 flex items-center gap-4">
+              <div className="h-10 w-10 rounded-lg bg-slate-100 dark:bg-black border border-slate-200/70 dark:border-white/10 text-slate-800 dark:text-[#00FFDF] flex items-center justify-center shrink-0">
+                <Phone size={17} />
               </div>
               <div className="flex flex-col">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Connect Directly</span>
-                <a href={`tel:${siteContent.contactPage.phone}`} className="font-extrabold text-sm hover:text-indigo-500 transition-colors">
+                <span className="font-mono text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                  Direct Studio Line
+                </span>
+                <a
+                  href={`tel:${siteContent.contactPage.phone}`}
+                  className="font-bold text-sm hover:text-[#00FFDF] transition-colors"
+                >
                   {siteContent.contactPage.phone}
                 </a>
               </div>
             </div>
 
-            {/* Card 3 */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/50 rounded-2xl p-6 shadow-sm flex items-center gap-4">
-              <div className="h-10 w-10 rounded-xl bg-pink-500/10 text-pink-600 dark:text-pink-400 flex items-center justify-center">
-                <Share2 size={18} />
+            {/* Discord & Response SLA */}
+            <div className="studio-card rounded-2xl p-5 flex items-center gap-4">
+              <div className="h-10 w-10 rounded-lg bg-slate-100 dark:bg-black border border-slate-200/70 dark:border-white/10 text-slate-800 dark:text-[#00FFDF] flex items-center justify-center shrink-0">
+                <Share2 size={17} />
               </div>
               <div className="flex flex-col">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Studio Community</span>
-                <a href={siteContent.contactPage.discordUrl} target="_blank" rel="noreferrer" className="font-extrabold text-sm text-blue-400 hover:underline">
-                  Join Discord Community &rarr;
+                <span className="font-mono text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                  Studio Discord
+                </span>
+                <a
+                  href={siteContent.contactPage.discordUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-bold text-sm text-slate-800 dark:text-[#00FFDF] hover:underline"
+                >
+                  Join Community Server &rarr;
                 </a>
               </div>
             </div>
 
-            {/* Card 4 */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/50 rounded-2xl p-6 shadow-sm flex items-center gap-4">
-              <div className="h-10 w-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                <Shield size={18} />
+            <div className="studio-card rounded-2xl p-5 flex items-center gap-4">
+              <div className="h-10 w-10 rounded-lg bg-slate-100 dark:bg-black border border-slate-200/70 dark:border-white/10 text-[#C499FF] flex items-center justify-center shrink-0">
+                <Shield size={17} />
               </div>
               <div className="flex flex-col">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Typical Response Time</span>
-                <span className="font-extrabold text-sm">{siteContent.contactPage.responseTimeText || '24 ~ 48 Hours Guaranteed'}</span>
+                <span className="font-mono text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                  Response SLA
+                </span>
+                <span className="font-bold text-sm">
+                  {siteContent.contactPage.responseTimeText || '24 ~ 48 Hours Guaranteed'}
+                </span>
               </div>
             </div>
           </div>
-
         </section>
       </main>
 

@@ -1,32 +1,37 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useUser } from '@clerk/nextjs';
 import Link from 'next/link';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { 
-  Briefcase, 
-  Clock, 
-  CreditCard, 
-  CheckCircle2, 
-  AlertTriangle, 
-  ExternalLink, 
-  HelpCircle,
-  Play, 
-  FileText, 
-  XCircle, 
-  X, 
-  Upload, 
-  Building2, 
-  User, 
-  Paperclip, 
+import ReviewModal from '../../components/ReviewModal';
+import {
+  Briefcase,
+  Clock,
+  CreditCard,
+  CheckCircle2,
+  ExternalLink,
+  Play,
+  FileText,
+  XCircle,
+  X,
+  Upload,
+  Building2,
+  User,
+  Paperclip,
   Loader2,
   Trash2,
   ShoppingBag,
-  Download
+  Download,
+  MessageSquare,
+  Send,
+  Star,
+  Coins,
+  Plus,
+  Mail,
+  Printer,
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
 
 interface Attachment {
   id: string;
@@ -35,17 +40,26 @@ interface Attachment {
   size: number;
   type: string;
   uploaded_at: string;
-  uploaded_by_email?: string;
-  uploaded_by_name?: string;
+}
+
+interface ProjectNote {
+  id: string;
+  request_id: string;
+  author_name: string;
+  author_role: 'client' | 'team' | 'admin';
+  message: string;
+  created_at: string;
 }
 
 interface ClientOrderItem {
   id: string;
   product_name: string;
   price: number;
+  download_file_url?: string;
+  category?: string;
 }
 
-export interface ClientOrder {
+interface ClientOrder {
   id: string;
   user_email: string;
   total_amount: number;
@@ -74,6 +88,15 @@ interface ProjectRequest {
   scope_type?: 'personal' | 'organization';
   organization_name?: string;
   attachments?: Attachment[];
+  notes?: ProjectNote[];
+  created_at: string;
+}
+
+interface ClientInquiry {
+  id: string;
+  subject: string;
+  message: string;
+  status: string;
   created_at: string;
 }
 
@@ -81,104 +104,79 @@ export default function ClientPortal() {
   const { user, isLoaded, isSignedIn } = useUser();
   const [requests, setRequests] = useState<ProjectRequest[]>([]);
   const [orders, setOrders] = useState<ClientOrder[]>([]);
+  const [inquiries, setInquiries] = useState<ClientInquiry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [verifying, setVerifying] = useState<boolean>(false);
+  const [bannerNotice, setBannerNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   const [scopeFilter, setScopeFilter] = useState<'all' | 'personal' | 'organization'>('all');
-  const [portalTab, setPortalTab] = useState<'all' | 'requests' | 'orders'>('all');
+  const [portalTab, setPortalTab] = useState<'all' | 'requests' | 'orders' | 'inquiries'>('all');
   const [uploadingId, setUploadingId] = useState<string | null>(null);
 
-  // Helper to fetch and merge client requests
-  async function fetchRequests(email: string) {
-    let dbRequests: ProjectRequest[] = [];
+  // Per-project note composer state
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [sendingNoteId, setSendingNoteId] = useState<string | null>(null);
+
+  // Modals
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [newReqModalOpen, setNewReqModalOpen] = useState(false);
+  const [receiptOrder, setReceiptOrder] = useState<ClientOrder | null>(null);
+
+  // In-Portal Quick Request Form State
+  const [newReqForm, setNewReqForm] = useState({
+    subject: '',
+    serviceCategory: 'Branding & Visual Identity',
+    budget: '$250 – $500',
+    timeline: '1–2 Weeks',
+    scopeType: 'personal' as 'personal' | 'organization',
+    organizationName: '',
+    fileUrl: '',
+    description: '',
+  });
+  const [submittingNewReq, setSubmittingNewReq] = useState(false);
+
+  const fetchPortalData = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from('project_requests')
-        .select('*')
-        .eq('client_email', email)
-        .order('created_at', { ascending: false });
+      const res = await fetch('/api/client/portal', { cache: 'no-store' });
+      const data = await res.json();
 
-      if (error) {
-        console.error('Failed to query project requests:', error.message);
-      } else if (data) {
-        dbRequests = data as ProjectRequest[];
+      const localRequests: ProjectRequest[] =
+        typeof window !== 'undefined'
+          ? JSON.parse(localStorage.getItem('localCustomRequests') || '[]')
+          : [];
+      const deletedIds: string[] =
+        typeof window !== 'undefined'
+          ? JSON.parse(localStorage.getItem('clientDeletedRequestIds') || '[]')
+          : [];
+
+      const serverReqs: ProjectRequest[] = Array.isArray(data.requests) ? data.requests : [];
+      const mergedReqs = [...serverReqs];
+      for (const lr of localRequests) {
+        if (!mergedReqs.some((r) => r.id === lr.id) && !deletedIds.includes(lr.id)) {
+          mergedReqs.push(lr);
+        }
       }
-    } catch (e: any) {
-      console.error('Database query exception for project requests:', e.message || e);
+
+      setRequests(
+        mergedReqs.filter((r) => r.status !== 'cancelled' && !r.deleted_at && !deletedIds.includes(r.id))
+      );
+      setOrders(Array.isArray(data.orders) ? data.orders : []);
+      setInquiries(Array.isArray(data.inquiries) ? data.inquiries : []);
+    } catch (err) {
+      console.error('Failed to fetch client portal data:', err);
+    } finally {
+      setLoading(false);
     }
-
-    const localRequests = typeof window !== 'undefined' 
-      ? JSON.parse(localStorage.getItem('localCustomRequests') || '[]') 
-      : [];
-
-    const cancelledIds = typeof window !== 'undefined'
-      ? JSON.parse(localStorage.getItem('cancelledRequestIds') || '[]')
-      : [];
-
-    const clientDeletedIds = typeof window !== 'undefined'
-      ? JSON.parse(localStorage.getItem('clientDeletedRequestIds') || '[]')
-      : [];
-
-    const allExcludedIds = [...cancelledIds, ...clientDeletedIds];
-
-    const activeDbRequests = dbRequests.filter(
-      (r) => r.status !== 'cancelled' && !r.deleted_at && !allExcludedIds.includes(r.id)
-    );
-
-    const activeLocalRequests = localRequests.filter(
-      (lr: any) => lr.status !== 'cancelled' && !lr.deleted_at && !allExcludedIds.includes(lr.id) && !dbRequests.some((dr: any) => dr.id === lr.id)
-    );
-
-    setRequests([...activeDbRequests, ...activeLocalRequests]);
-
-    // Fetch customer store purchases
-    let dbOrders: ClientOrder[] = [];
-    try {
-      const { data: ords, error: ordErr } = await supabase
-        .from('orders')
-        .select('*, order_items(*)')
-        .eq('user_email', email)
-        .order('created_at', { ascending: false });
-
-      if (!ordErr && ords && ords.length > 0) {
-        dbOrders = ords.map((o: any) => ({
-          ...o,
-          items: o.order_items || [],
-        }));
-      }
-    } catch (err: any) {
-      console.error('Database query exception for orders:', err.message || err);
-    }
-
-    const localOrders = typeof window !== 'undefined'
-      ? JSON.parse(localStorage.getItem('localCustomOrders') || '[]')
-      : [];
-
-    const mergedOrders = [...dbOrders];
-    localOrders.forEach((lo: any) => {
-      if (!mergedOrders.some((mo) => mo.id === lo.id)) {
-        mergedOrders.push(lo);
-      }
-    });
-
-    setOrders(mergedOrders);
-    setLoading(false);
-  }
+  }, []);
 
   useEffect(() => {
     if (!isLoaded) return;
 
     if (!isSignedIn) {
-      window.location.href = `/sign-in?redirect_url=${window.location.href}`;
+      window.location.href = `/sign-in?redirect_url=${encodeURIComponent(window.location.href)}`;
       return;
     }
 
-    const email = user.emailAddresses?.[0]?.emailAddress;
-    if (!email) {
-      setLoading(false);
-      return;
-    }
-
-    // Check if redirecting from a mock checkout payment or real checkout payment
     const urlParams = new URLSearchParams(window.location.search);
     const mockPayment = urlParams.get('mock_payment') === 'true';
     const requestId = urlParams.get('request_id');
@@ -195,28 +193,20 @@ export default function ClientPortal() {
             body: JSON.stringify({ requestId }),
           });
           const data = await response.json();
-
           if (response.ok && data.success) {
-            // Update local storage status
-            const localRequests: ProjectRequest[] = JSON.parse(localStorage.getItem('localCustomRequests') || '[]');
-            const updated = localRequests.map((r) => 
-              r.id === requestId ? { ...r, status: 'approved' as const } : r
-            );
-            localStorage.setItem('localCustomRequests', JSON.stringify(updated));
-
-            alert('Success: Mock payment verified! Your project status is updated to "Approved" (Paid) and has been delegated as an active task in the Team Portal.');
+            setBannerNotice({
+              type: 'success',
+              text: 'Invoice payment verified! Your project is now approved and assigned to the Team Portal queue.',
+            });
           } else {
-            console.error('Mock payment verification failed:', data.error);
-            alert(data.error || 'Mock payment verification failed.');
+            setBannerNotice({ type: 'error', text: data.error || 'Mock payment verification failed.' });
           }
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          console.error('Mock payment verification network error:', message);
-          alert('Error verifying mock payment: ' + message);
+        } catch {
+          setBannerNotice({ type: 'error', text: 'Could not verify payment.' });
         } finally {
           setVerifying(false);
           window.history.replaceState({}, document.title, window.location.pathname);
-          fetchRequests(email);
+          fetchPortalData();
         }
       } else if (success && sessionId) {
         setVerifying(true);
@@ -224,126 +214,36 @@ export default function ClientPortal() {
           const response = await fetch('/api/checkout/verify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sessionId })
+            body: JSON.stringify({ sessionId }),
           });
           const data = await response.json();
           if (response.ok && data.success) {
-            alert('Success: Your project invoice payment has been confirmed! Your request is now delegated as an active task in the Team Portal.');
+            setBannerNotice({
+              type: 'success',
+              text: 'Stripe invoice payment confirmed! Your project has entered active studio production.',
+            });
           } else {
-            console.error('Verification failed on server:', data.error);
-            alert(data.error || 'Payment verification completed, but could not update status. Please refresh or contact support.');
+            setBannerNotice({ type: 'error', text: data.error || 'Payment verification warning.' });
           }
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          console.error('Network error during payment verification:', message);
-          alert('Error verifying payment: ' + message);
+        } catch {
+          setBannerNotice({ type: 'error', text: 'Error verifying payment.' });
         } finally {
           setVerifying(false);
           window.history.replaceState({}, document.title, window.location.pathname);
-          fetchRequests(email);
+          fetchPortalData();
         }
       } else {
-        fetchRequests(email);
+        fetchPortalData();
       }
     }
 
     handlePaymentRedirects();
-  }, [user, isLoaded, isSignedIn]);
+  }, [isLoaded, isSignedIn, fetchPortalData]);
 
-  if (!isLoaded || loading || verifying) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <p className="text-sm font-bold text-slate-500 dark:text-slate-400 animate-pulse">
-          {verifying ? 'Verifying Stripe checkout payment status...' : 'Loading Client Dashboard...'}
-        </p>
-      </div>
-    );
-  }
-
-  const getStatusLabel = (status: ProjectRequest['status']) => {
-    switch (status) {
-      case 'pending': return 'Awaiting Review';
-      case 'awaiting_payment': return 'Quote Ready (Action Needed)';
-      case 'approved': return 'Approved (In Queue)';
-      case 'claimed': return 'In Progress';
-      case 'completed': return 'Completed';
-      case 'cancelled': return 'Cancelled';
-    }
-  };
-
-  const getStatusIcon = (status: ProjectRequest['status']) => {
-    switch (status) {
-      case 'pending': return <Clock className="text-amber-500 animate-pulse" size={18} />;
-      case 'awaiting_payment': return <CreditCard className="text-blue-500" size={18} />;
-      case 'approved': return <CheckCircle2 className="text-emerald-500" size={18} />;
-      case 'claimed': return <Play className="text-teal-500" size={18} />;
-      case 'completed': return <CheckCircle2 className="text-teal-650" size={18} />;
-      case 'cancelled': return <XCircle className="text-rose-500" size={18} />;
-    }
-  };
-
-  // Helper to draw stages steps pipeline
-  const renderPipeline = (currentStatus: ProjectRequest['status']) => {
-    if (currentStatus === 'cancelled') {
-      return (
-        <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs font-bold text-rose-500 flex items-center gap-1.5">
-          <XCircle size={16} />
-          <span>This project request has been cancelled.</span>
-        </div>
-      );
-    }
-    const stages: { key: ProjectRequest['status']; label: string }[] = [
-      { key: 'pending', label: '1. Reviewing' },
-      { key: 'awaiting_payment', label: '2. Quote' },
-      { key: 'approved', label: '3. Paid' },
-      { key: 'claimed', label: '4. In Progress' },
-      { key: 'completed', label: '5. Completed' }
-    ];
-
-    const getStageIndex = (status: ProjectRequest['status']) => {
-      return stages.findIndex(s => s.key === status);
-    };
-
-    const currentIndex = getStageIndex(currentStatus);
-
-    return (
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-        {stages.map((stage, idx) => {
-          const isDone = idx <= currentIndex;
-          const isCurrent = idx === currentIndex;
-          
-          return (
-            <div key={stage.key} className="flex-1 flex items-center gap-2">
-              <div className="flex items-center gap-1.5">
-                <span className={`h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-black border transition-all ${
-                  isDone 
-                    ? 'bg-teal-500 border-teal-500 text-white' 
-                    : 'bg-transparent border-slate-350 dark:border-slate-700 text-slate-400'
-                } ${isCurrent ? 'ring-4 ring-teal-500/20' : ''}`}>
-                  {isDone ? '✓' : idx + 1}
-                </span>
-                <span className={`text-[10px] font-bold tracking-tight transition-all ${
-                  isDone ? 'text-slate-800 dark:text-slate-200' : 'text-slate-400'
-                } ${isCurrent ? 'text-teal-600 dark:text-teal-400 font-extrabold' : ''}`}>
-                  {stage.label.split('. ')[1]}
-                </span>
-              </div>
-              {idx < stages.length - 1 && (
-                <div className={`hidden sm:block flex-1 h-0.5 transition-all ${
-                  idx < currentIndex ? 'bg-teal-500' : 'bg-slate-200 dark:bg-slate-800'
-                }`} />
-              )}
-            </div>
-          );
-        })}
-      </div>
-    );
-  };
-
-  const handleFileUpload = async (targetId: string, file: File, isOrder: boolean = false) => {
+  const handleFileUpload = async (targetId: string, file: File) => {
     if (!file) return;
     if (file.size > 10 * 1024 * 1024) {
-      alert('File size exceeds 10MB limit.');
+      setBannerNotice({ type: 'error', text: 'File exceeds the 10MB portal upload limit.' });
       return;
     }
 
@@ -352,562 +252,985 @@ export default function ClientPortal() {
       const reader = new FileReader();
       reader.readAsDataURL(file);
       reader.onload = async () => {
-        const fileData = reader.result as string;
-        const response = await fetch('/api/upload', {
+        const res = await fetch('/api/upload', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            requestId: !isOrder ? targetId : undefined,
-            orderId: isOrder ? targetId : undefined,
+            requestId: targetId,
             fileName: file.name,
-            fileData,
+            fileData: reader.result as string,
             fileSize: file.size,
             fileType: file.type,
           }),
         });
-
-        const data = await response.json();
-        if (response.ok && data.attachment) {
-          if (!isOrder) {
-            setRequests((prev) =>
-              prev.map((req) => {
-                if (req.id === targetId) {
-                  const existing = req.attachments || [];
-                  return { ...req, attachments: [data.attachment, ...existing] };
-                }
-                return req;
-              })
-            );
-          } else {
-            setOrders((prev) =>
-              prev.map((ord) => {
-                if (ord.id === targetId) {
-                  const existing = ord.attachments || [];
-                  return { ...ord, attachments: [data.attachment, ...existing] };
-                }
-                return ord;
-              })
-            );
-          }
-          alert(`File "${file.name}" uploaded and attached successfully to your portal!`);
+        const data = await res.json();
+        if (res.ok && data.attachment) {
+          setRequests((prev) =>
+            prev.map((req) =>
+              req.id === targetId
+                ? { ...req, attachments: [data.attachment, ...(req.attachments || [])] }
+                : req
+            )
+          );
+          setBannerNotice({ type: 'success', text: `Attached "${file.name}" to your project.` });
         } else {
-          alert(data.error || 'Failed to upload file');
+          setBannerNotice({ type: 'error', text: data.error || 'Upload failed.' });
         }
         setUploadingId(null);
       };
-      reader.onerror = () => {
-        alert('Failed to read file.');
-        setUploadingId(null);
-      };
-    } catch (e: any) {
-      alert('Error uploading file: ' + e.message);
+    } catch {
       setUploadingId(null);
     }
+  };
+
+  const handleSendProjectNote = async (requestId: string) => {
+    const text = (noteDrafts[requestId] || '').trim();
+    if (!text) return;
+    setSendingNoteId(requestId);
+    try {
+      const res = await fetch('/api/client/portal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestId, message: text }),
+      });
+      const data = await res.json();
+      if (res.ok && data.note) {
+        setRequests((prev) =>
+          prev.map((r) =>
+            r.id === requestId ? { ...r, notes: [...(r.notes || []), data.note] } : r
+          )
+        );
+        setNoteDrafts((prev) => ({ ...prev, [requestId]: '' }));
+      }
+    } finally {
+      setSendingNoteId(null);
+    }
+  };
+
+  const handleCreateQuickRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setSubmittingNewReq(true);
+    try {
+      const email = user.emailAddresses?.[0]?.emailAddress || '';
+      const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || email.split('@')[0];
+
+      const res = await fetch('/api/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientName: name,
+          clientEmail: email,
+          subject:
+            newReqForm.scopeType === 'organization' && newReqForm.organizationName
+              ? `[${newReqForm.organizationName}] ${newReqForm.subject}`
+              : newReqForm.subject,
+          description: newReqForm.description,
+          serviceCategory: newReqForm.serviceCategory,
+          budget: newReqForm.budget,
+          timeline: newReqForm.timeline,
+          scopeType: newReqForm.scopeType,
+          organizationName: newReqForm.scopeType === 'organization' ? newReqForm.organizationName : '',
+          fileUrl: newReqForm.fileUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not submit request');
+
+      setNewReqModalOpen(false);
+      setNewReqForm({
+        subject: '',
+        serviceCategory: 'Branding & Visual Identity',
+        budget: '$250 – $500',
+        timeline: '1–2 Weeks',
+        scopeType: 'personal',
+        organizationName: '',
+        fileUrl: '',
+        description: '',
+      });
+      setBannerNotice({ type: 'success', text: 'New project request submitted to Eternals Studio!' });
+      fetchPortalData();
+    } catch (err: any) {
+      setBannerNotice({ type: 'error', text: err.message });
+    } finally {
+      setSubmittingNewReq(false);
+    }
+  };
+
+  const handleDeleteRequest = async (req: ProjectRequest) => {
+    if (!confirm(`Remove "${req.subject}" from your portal?`)) return;
+    setRequests((prev) => prev.filter((r) => r.id !== req.id));
+    try {
+      const deleted = JSON.parse(localStorage.getItem('clientDeletedRequestIds') || '[]');
+      if (!deleted.includes(req.id)) {
+        localStorage.setItem('clientDeletedRequestIds', JSON.stringify([...deleted, req.id]));
+      }
+    } catch {}
+    await fetch('/api/requests/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId: req.id }),
+    }).catch(() => {});
+  };
+
+  if (!isLoaded || loading || verifying) {
+    return (
+      <>
+        <Navbar />
+        <div className="min-h-[70vh] flex items-center justify-center">
+          <p className="text-sm font-medium text-slate-500 animate-pulse">
+            {verifying ? 'Verifying Stripe payment...' : 'Loading Client Portal...'}
+          </p>
+        </div>
+        <Footer />
+      </>
+    );
+  }
+
+  const filterByScope = <T extends { scope_type?: string }>(items: T[]) =>
+    items.filter((item) => {
+      if (scopeFilter === 'personal') return item.scope_type !== 'organization';
+      if (scopeFilter === 'organization') return item.scope_type === 'organization';
+      return true;
+    });
+
+  const visibleRequests = filterByScope(requests);
+  const visibleOrders = filterByScope(orders);
+
+  const actionNeededCount = requests.filter((r) => r.status === 'awaiting_payment').length;
+  const activeCount = requests.filter((r) => ['pending', 'approved', 'claimed'].includes(r.status)).length;
+  const totalSpend =
+    orders.reduce((s, o) => s + Number(o.total_amount || 0), 0) +
+    requests
+      .filter((r) => ['approved', 'claimed', 'completed'].includes(r.status))
+      .reduce((s, r) => s + Number(r.invoice_amount || 0), 0);
+  const loyaltyPoints = Math.floor(totalSpend);
+
+  const renderPipeline = (currentStatus: ProjectRequest['status']) => {
+    const stages: { key: ProjectRequest['status']; label: string }[] = [
+      { key: 'pending', label: 'Review' },
+      { key: 'awaiting_payment', label: 'Quote' },
+      { key: 'approved', label: 'Paid' },
+      { key: 'claimed', label: 'In Progress' },
+      { key: 'completed', label: 'Delivered' },
+    ];
+    const currentIndex = stages.findIndex((s) => s.key === currentStatus);
+
+    return (
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-2 mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-800">
+        {stages.map((stage, idx) => {
+          const isDone = idx <= currentIndex;
+          const isCurrent = idx === currentIndex;
+          return (
+            <div key={stage.key} className="flex-1 flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold border ${
+                    isDone
+                      ? 'bg-teal-500 border-teal-500 text-slate-950'
+                      : 'border-slate-300 dark:border-slate-700 text-slate-400'
+                  } ${isCurrent ? 'ring-4 ring-teal-500/20' : ''}`}
+                >
+                  {isDone ? '✓' : idx + 1}
+                </span>
+                <span
+                  className={`text-[11px] font-semibold ${
+                    isCurrent
+                      ? 'text-teal-600 dark:text-teal-400 font-bold'
+                      : isDone
+                        ? 'text-slate-800 dark:text-slate-200'
+                        : 'text-slate-400'
+                  }`}
+                >
+                  {stage.label}
+                </span>
+              </div>
+              {idx < stages.length - 1 && (
+                <div
+                  className={`hidden sm:block flex-1 h-0.5 ${
+                    idx < currentIndex ? 'bg-teal-500' : 'bg-slate-200 dark:bg-slate-800'
+                  }`}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
   };
 
   return (
     <>
       <Navbar />
 
-      <main className="flex-1 relative overflow-hidden bg-transparent text-slate-900 dark:text-slate-50 py-16 px-6 sm:px-8">
-        
-        {/* Header */}
-        <section className="mx-auto max-w-7xl relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6 mb-12">
-          <div className="flex items-center gap-4">
-            <div className="h-12 w-12 rounded-2xl overflow-hidden ring-2 ring-teal-500/30 shadow-md flex-shrink-0">
-              <img src="/eternals-logo.jpg" alt="Eternals Studio" className="w-full h-full object-cover" />
+      <main className="flex-1 py-12 px-6 sm:px-8">
+        <div className="mx-auto max-w-7xl space-y-8">
+          {/* Header */}
+          <section className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="flex items-center gap-4">
+              <div className="h-12 w-12 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shrink-0">
+                <img src="/eternals-logo.jpg" alt="Eternals Studio" className="w-full h-full object-cover" />
+              </div>
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white">
+                  Client Portal
+                </h1>
+                <p className="text-xs text-slate-500">
+                  Signed in as{' '}
+                  <strong className="text-slate-700 dark:text-slate-300">
+                    {user?.emailAddresses?.[0]?.emailAddress}
+                  </strong>
+                </p>
+              </div>
             </div>
-            <div className="flex flex-col gap-1">
-              <h1 className="text-3xl font-black tracking-tight">Client Portal</h1>
-              <p className="text-sm font-semibold text-teal-600 dark:text-teal-400 uppercase tracking-widest">
-                My Design & Development Projects
-              </p>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setReviewModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500/40 text-xs font-semibold cursor-pointer"
+              >
+                <Star size={14} className="text-amber-400" />
+                <span>Leave a Review</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewReqModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs shadow-sm cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>New Project Request</span>
+              </button>
             </div>
-          </div>
-          
-          <Link
-            href="/contact"
-            className="flex items-center justify-center gap-2 rounded-xl bg-teal-500 hover:bg-teal-600 text-white font-bold text-xs px-5 py-3 transition-all shadow-md self-start md:self-auto cursor-pointer"
-          >
-            <Briefcase size={14} />
-            <span>Submit New Request</span>
-          </Link>
-        </section>
+          </section>
 
-        {/* Board Container */}
-        <section className="mx-auto max-w-7xl relative z-10">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/50 rounded-3xl p-6 md:p-8 shadow-sm min-h-[400px]">
-            
-            <div className="flex flex-col gap-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
-                <div className="flex flex-col gap-1">
-                  <h3 className="font-extrabold text-lg text-slate-900 dark:text-slate-100">Project Pipeline</h3>
-                  <p className="text-xs text-slate-500">Track quotes, payments, active assignments, file attachments, and completion states.</p>
-                </div>
+          {/* Notice Banner */}
+          {bannerNotice && (
+            <div
+              className={`p-4 rounded-2xl border flex items-center justify-between gap-4 text-xs font-semibold ${
+                bannerNotice.type === 'success'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
+                  : 'bg-red-500/10 border-red-500/30 text-red-500'
+              }`}
+            >
+              <span>{bannerNotice.text}</span>
+              <button onClick={() => setBannerNotice(null)} className="cursor-pointer">
+                <X size={15} />
+              </button>
+            </div>
+          )}
 
-                {/* Scope Filter Bar (Personal vs Organization) */}
-                <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200/40 dark:border-slate-800/40 self-start sm:self-auto">
-                  <button
-                    onClick={() => setScopeFilter('all')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      scopeFilter === 'all'
-                        ? 'bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-400 shadow-xs'
-                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    All Projects ({requests.length})
-                  </button>
-                  <button
-                    onClick={() => setScopeFilter('personal')}
-                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      scopeFilter === 'personal'
-                        ? 'bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-400 shadow-xs'
-                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <User size={12} />
-                    <span>Personal</span>
-                  </button>
-                  <button
-                    onClick={() => setScopeFilter('organization')}
-                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      scopeFilter === 'organization'
-                        ? 'bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-400 shadow-xs'
-                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Building2 size={12} />
-                    <span>Organization</span>
-                  </button>
+          {/* KPI Overview Strip */}
+          <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="studio-card rounded-2xl p-5 flex items-center justify-between">
+              <div>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                  Active Projects
+                </span>
+                <div className="text-2xl font-bold text-slate-950 dark:text-white mt-1">
+                  {activeCount}
                 </div>
               </div>
+              <div className="h-10 w-10 rounded-xl bg-teal-500/10 text-teal-500 flex items-center justify-center">
+                <Briefcase size={18} />
+              </div>
+            </div>
 
-              {requests.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-20 text-center gap-4">
-                  <Briefcase size={48} className="text-slate-300 dark:text-slate-700 animate-bounce" />
-                  <div>
-                    <span className="text-slate-500 dark:text-slate-400 font-bold text-sm block">No project proposals found</span>
-                    <span className="text-xs text-slate-400 block mt-1">Submit custom specs in our contact page to open a pipeline.</span>
-                  </div>
-                  <Link
-                    href="/contact"
-                    className="mt-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-750 text-slate-800 dark:text-slate-200 text-xs font-bold px-5 py-2.5 transition-colors border border-slate-200/60 dark:border-slate-800/60"
+            <div className="studio-card rounded-2xl p-5 flex items-center justify-between">
+              <div>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                  Quotes Ready
+                </span>
+                <div className="text-2xl font-bold text-blue-500 mt-1">{actionNeededCount}</div>
+              </div>
+              <div className="h-10 w-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                <CreditCard size={18} />
+              </div>
+            </div>
+
+            <div className="studio-card rounded-2xl p-5 flex items-center justify-between">
+              <div>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                  Store Purchases
+                </span>
+                <div className="text-2xl font-bold text-slate-950 dark:text-white mt-1">
+                  {orders.length}
+                </div>
+              </div>
+              <div className="h-10 w-10 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
+                <ShoppingBag size={18} />
+              </div>
+            </div>
+
+            <Link
+              href="/partners"
+              className="studio-card rounded-2xl p-5 flex items-center justify-between hover:border-teal-500/40 transition-colors"
+            >
+              <div>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                  Loyalty Points
+                </span>
+                <div className="text-2xl font-bold text-teal-600 dark:text-teal-400 mt-1">
+                  {loyaltyPoints} pts
+                </div>
+              </div>
+              <div className="h-10 w-10 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center">
+                <Coins size={18} />
+              </div>
+            </Link>
+          </section>
+
+          {/* Tabs + Scope Filter Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/70 dark:border-slate-800 pb-3">
+            <div className="flex items-center gap-2 overflow-x-auto">
+              {[
+                { id: 'all', label: 'Overview' },
+                { id: 'requests', label: `Custom Projects (${visibleRequests.length})` },
+                { id: 'orders', label: `Store Downloads (${visibleOrders.length})` },
+                { id: 'inquiries', label: `Inquiries (${inquiries.length})` },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setPortalTab(t.id as any)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                    portalTab === t.id
+                      ? 'bg-slate-900 text-white dark:bg-teal-500 dark:text-slate-950'
+                      : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-900'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200/60 dark:border-slate-800 self-start sm:self-auto">
+              {(['all', 'personal', 'organization'] as const).map((sc) => (
+                <button
+                  key={sc}
+                  onClick={() => setScopeFilter(sc)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize cursor-pointer ${
+                    scopeFilter === sc
+                      ? 'bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-400 shadow-xs'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  {sc}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* SECTION 1: Custom Project Requests */}
+          {(portalTab === 'all' || portalTab === 'requests') && (
+            <section className="space-y-4">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Briefcase size={18} className="text-teal-500" />
+                <span>Custom Project Pipeline</span>
+              </h2>
+
+              {visibleRequests.length === 0 ? (
+                <div className="studio-card rounded-2xl p-12 text-center space-y-3">
+                  <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                    No active custom projects yet.
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Submit a project brief to receive a quote, pay invoices, exchange notes, and download final files.
+                  </p>
+                  <button
+                    onClick={() => setNewReqModalOpen(true)}
+                    className="mt-1 px-4 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-bold cursor-pointer"
                   >
-                    Go to Contact Form
-                  </Link>
+                    Create First Project Request
+                  </button>
                 </div>
               ) : (
-                <div className="flex flex-col gap-6">
-                  {requests
-                    .filter((req) => {
-                      if (scopeFilter === 'personal') return req.scope_type !== 'organization';
-                      if (scopeFilter === 'organization') return req.scope_type === 'organization';
-                      return true;
-                    })
-                    .map((req) => (
-                    <div 
-                      key={req.id}
-                      className="border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-6 bg-slate-50/30 dark:bg-slate-950/20 flex flex-col gap-5 transition-all hover:border-slate-350 dark:hover:border-slate-800"
-                    >
-                      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                        <div className="flex flex-col gap-1">
+                <div className="space-y-5">
+                  {visibleRequests.map((req) => (
+                    <div key={req.id} className="studio-card rounded-2xl p-6 space-y-4">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        <div className="space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-black text-base text-slate-850 dark:text-slate-250">{req.subject}</span>
-                            
-                            {/* Scope Badge (Personal vs Organization) */}
-                            {req.scope_type === 'organization' ? (
-                              <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 px-2.5 py-0.5 rounded-full">
-                                <Building2 size={10} />
-                                <span>Org: {req.organization_name || 'Team/Org'}</span>
-                              </span>
-                            ) : (
-                              <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider bg-slate-200/60 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300/40 dark:border-slate-700/40 px-2.5 py-0.5 rounded-full">
-                                <User size={10} />
-                                <span>Personal</span>
-                              </span>
-                            )}
+                            <h3 className="font-bold text-base text-slate-900 dark:text-white">
+                              {req.subject}
+                            </h3>
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                              {req.scope_type === 'organization' ? (
+                                <>
+                                  <Building2 size={10} />
+                                  <span>{req.organization_name || 'Organization'}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <User size={10} />
+                                  <span>Personal</span>
+                                </>
+                              )}
+                            </span>
                           </div>
-                          <span className="text-[10px] text-slate-400">Created: {new Date(req.created_at).toLocaleDateString()}</span>
-                        </div>
-                        
-                        <div className="flex items-center gap-3">
-                          <span className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-400">
-                            {getStatusIcon(req.status)}
-                            <span>{getStatusLabel(req.status)}</span>
+                          <span className="text-[11px] text-slate-400">
+                            Submitted {new Date(req.created_at).toLocaleDateString()}
+                            {req.assigned_to_name ? ` • Assigned to ${req.assigned_to_name}` : ''}
                           </span>
+                        </div>
 
+                        <div className="flex items-center gap-3">
                           {req.invoice_amount && (
-                            <span className="text-sm font-extrabold text-slate-800 dark:text-slate-200">
-                              Quote: ${Number(req.invoice_amount).toFixed(2)}
+                            <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+                              ${Number(req.invoice_amount).toFixed(2)}
                             </span>
                           )}
+                          <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20 capitalize">
+                            {req.status.replace('_', ' ')}
+                          </span>
+                          <button
+                            onClick={() => handleDeleteRequest(req)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 cursor-pointer"
+                            title="Remove from portal"
+                          >
+                            <Trash2 size={14} />
+                          </button>
                         </div>
                       </div>
 
-                      <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400 whitespace-pre-wrap">{req.description}</p>
+                      <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400 whitespace-pre-wrap">
+                        {req.description}
+                      </p>
 
-                      {/* File specs & Attached Files Section */}
-                      <div className="flex flex-col gap-3 border-t border-b border-slate-100 dark:border-slate-800/80 py-3">
-                        <div className="flex items-center justify-between gap-4 flex-wrap">
-                          <div className="flex items-center gap-2">
-                            <Paperclip size={14} className="text-teal-500" />
-                            <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-                              Attached Portal Files ({req.attachments?.length || 0})
-                            </span>
+                      {/* Action Callouts: Pay Quote or Download Deliverables */}
+                      {req.status === 'awaiting_payment' && req.invoice_url && (
+                        <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div className="flex items-center gap-3">
+                            <CreditCard size={20} className="text-blue-500 shrink-0" />
+                            <div>
+                              <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                                Custom Quote Ready — ${Number(req.invoice_amount || 0).toFixed(2)}
+                              </span>
+                              <span className="text-[11px] text-slate-500">
+                                Complete Stripe checkout to kick off studio production immediately.
+                              </span>
+                            </div>
                           </div>
+                          <a
+                            href={req.invoice_url}
+                            className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs text-center shrink-0"
+                          >
+                            Pay Invoice Now
+                          </a>
+                        </div>
+                      )}
 
-                          <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-500/10 hover:bg-teal-500/20 text-teal-600 dark:text-teal-400 border border-teal-500/20 text-xs font-bold transition-all cursor-pointer">
-                            {uploadingId === req.id ? (
-                              <>
-                                <Loader2 size={12} className="animate-spin" />
-                                <span>Uploading...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Upload size={12} />
-                                <span>Upload & Attach File</span>
-                              </>
+                      {req.status === 'completed' && (
+                        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div className="flex items-center gap-3">
+                            <CheckCircle2 size={20} className="text-emerald-500 shrink-0" />
+                            <div>
+                              <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                                Project Completed!
+                              </span>
+                              <span className="text-[11px] text-slate-500">
+                                Your deliverables are ready. We’d appreciate a quick review!
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {req.download_url && (
+                              <a
+                                href={req.download_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs"
+                              >
+                                <Download size={13} />
+                                <span>Download Deliverables</span>
+                              </a>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => setReviewModalOpen(true)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-500/40 text-emerald-500 font-bold text-xs cursor-pointer"
+                            >
+                              <Star size={13} />
+                              <span>Leave Review</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Attachments & Upload */}
+                      <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800 space-y-2.5">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                            <Paperclip size={13} className="text-teal-500" />
+                            <span>Files &amp; References ({req.attachments?.length || 0})</span>
+                          </span>
+                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-500/10 hover:bg-teal-500/20 text-teal-600 dark:text-teal-400 border border-teal-500/25 text-xs font-bold cursor-pointer">
+                            {uploadingId === req.id ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : (
+                              <Upload size={12} />
+                            )}
+                            <span>Upload File</span>
                             <input
                               type="file"
                               className="hidden"
                               disabled={uploadingId === req.id}
                               onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (file) handleFileUpload(req.id, file);
+                                const f = e.target.files?.[0];
+                                if (f) handleFileUpload(req.id, f);
                               }}
                             />
                           </label>
                         </div>
 
                         {req.file_url && (
-                          <div className="flex items-center gap-2 text-xs text-slate-450 border border-slate-200/30 dark:border-slate-800/30 rounded-xl px-3 py-1.5 bg-white dark:bg-slate-905 w-fit">
-                            <FileText size={12} className="text-teal-500" />
-                            <span>Initial Specification URL:</span>
-                            <a href={req.file_url} target="_blank" rel="noopener noreferrer" className="text-teal-500 hover:underline flex items-center gap-0.5 font-bold">
-                              <span>Open</span>
-                              <ExternalLink size={10} />
-                            </a>
-                          </div>
+                          <a
+                            href={req.file_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-500 hover:underline"
+                          >
+                            <FileText size={12} />
+                            <span>External Brief Link</span>
+                            <ExternalLink size={11} />
+                          </a>
                         )}
 
                         {req.attachments && req.attachments.length > 0 && (
-                          <div className="flex flex-col gap-2 mt-1">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {req.attachments.map((att) => (
-                              <div
+                              <a
                                 key={att.id}
-                                className="flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-xl p-2.5 text-xs"
+                                href={att.url}
+                                download={att.name}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 text-xs hover:border-teal-500/40"
                               >
-                                <div className="flex items-center gap-2 overflow-hidden">
-                                  <FileText size={14} className="text-teal-500 shrink-0" />
-                                  <span className="font-bold text-slate-800 dark:text-slate-200 truncate">{att.name}</span>
-                                  <span className="text-[10px] text-slate-400">({(att.size / 1024).toFixed(1)} KB)</span>
-                                </div>
-                                <a
-                                  href={att.url}
-                                  download={att.name}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-teal-500 hover:underline font-bold text-xs shrink-0 flex items-center gap-1"
-                                >
-                                  <span>Download</span>
-                                  <ExternalLink size={10} />
-                                </a>
-                              </div>
+                                <span className="truncate font-medium">{att.name}</span>
+                                <Download size={12} className="text-teal-500 shrink-0 ml-2" />
+                              </a>
                             ))}
                           </div>
                         )}
                       </div>
 
-                      {/* Project Assignee Details */}
-                      {req.assigned_to_name && (
-                        <div className="text-xs text-slate-500 font-semibold bg-teal-500/5 border border-teal-500/10 px-4 py-2.5 rounded-xl w-fit">
-                          Studio Designer Assigned: <strong className="text-teal-600 dark:text-teal-400">{req.assigned_to_name}</strong>
-                        </div>
-                      )}
+                      {/* Project Messages / Revision Notes Thread */}
+                      <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800 space-y-2.5">
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                          <MessageSquare size={13} className="text-teal-500" />
+                          <span>Project Updates &amp; Revision Notes ({req.notes?.length || 0})</span>
+                        </span>
 
-                      {/* Action trigger: quote invoice link */}
-                      {req.status === 'awaiting_payment' && req.invoice_url && (
-                        <div className="bg-blue-500/5 border border-blue-500/10 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 mt-2">
-                          <div className="flex items-center gap-3">
-                            <CreditCard className="text-blue-500" size={24} />
-                            <div className="flex flex-col text-left">
-                              <span className="text-xs font-black text-slate-800 dark:text-slate-200">Quote Invoice Prepared</span>
-                              <span className="text-[10px] text-slate-500 mt-0.5">Please review the custom project pricing and complete payment.</span>
-                            </div>
+                        {req.notes && req.notes.length > 0 && (
+                          <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                            {req.notes.map((n) => (
+                              <div
+                                key={n.id}
+                                className={`p-3 rounded-xl text-xs border ${
+                                  n.author_role === 'client'
+                                    ? 'bg-slate-50 dark:bg-slate-950 border-slate-200/70 dark:border-slate-800'
+                                    : 'bg-teal-500/5 border-teal-500/20'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2 mb-1">
+                                  <span className="font-bold text-slate-900 dark:text-slate-100">
+                                    {n.author_name}{' '}
+                                    <span className="font-mono text-[9px] uppercase text-teal-500 ml-1">
+                                      {n.author_role}
+                                    </span>
+                                  </span>
+                                  <span className="text-[10px] text-slate-400">
+                                    {new Date(n.created_at).toLocaleString()}
+                                  </span>
+                                </div>
+                                <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap">
+                                  {n.message}
+                                </p>
+                              </div>
+                            ))}
                           </div>
+                        )}
 
-                          <a
-                            href={req.invoice_url}
-                            className="bg-blue-500 hover:bg-blue-600 text-white font-bold text-xs px-5 py-3 rounded-xl transition-all shadow-md flex items-center gap-1.5 text-center cursor-pointer w-full sm:w-auto justify-center"
-                          >
-                            <CreditCard size={14} />
-                            <span>Pay Custom Quote Invoice (${Number(req.invoice_amount).toFixed(2)})</span>
-                          </a>
-                        </div>
-                      )}
-
-                      {/* Download link for completed projects */}
-                      {req.status === 'completed' && req.download_url && (
-                        <div className="bg-emerald-500/5 border border-emerald-500/10 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 mt-2">
-                          <div className="flex items-center gap-3">
-                            <CheckCircle2 className="text-emerald-500" size={24} />
-                            <div className="flex flex-col text-left">
-                              <span className="text-xs font-black text-slate-800 dark:text-slate-200">Assets Delivered!</span>
-                              <span className="text-[10px] text-slate-500 mt-0.5">Your project is completed. Click below to download the final source files.</span>
-                            </div>
-                          </div>
-                          <a
-                            href={req.download_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs px-5 py-3 rounded-xl transition-all shadow-md flex items-center gap-1.5 text-center cursor-pointer w-full sm:w-auto justify-center"
-                          >
-                            <ExternalLink size={14} />
-                            <span>Download Delivered Assets</span>
-                          </a>
-                        </div>
-                      )}
-
-                      {/* Delete Request Action */}
-                      <div className="flex items-center gap-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/60">
-                        <button
-                          onClick={async () => {
-                            if (!confirm(`Are you sure you want to delete and remove request "${req.subject}" from your portal?`)) return;
-                            try {
-                              const email = user?.emailAddresses?.[0]?.emailAddress;
-                              
-                              // 1. Instantly remove from local UI state
-                              setRequests((prev) => prev.filter((r) => r.id !== req.id));
-
-                              // 2. Persist in clientDeletedRequestIds in localStorage
-                              const clientDeleted = JSON.parse(localStorage.getItem('clientDeletedRequestIds') || '[]');
-                              if (!clientDeleted.includes(req.id)) {
-                                localStorage.setItem('clientDeletedRequestIds', JSON.stringify([...clientDeleted, req.id]));
-                              }
-
-                              // 3. Clean local storage custom requests
-                              const localCustom = JSON.parse(localStorage.getItem('localCustomRequests') || '[]');
-                              const updatedLocal = localCustom.filter((r: any) => r.id !== req.id);
-                              localStorage.setItem('localCustomRequests', JSON.stringify(updatedLocal));
-
-                              // 4. Send API deletion request
-                              await fetch('/api/requests/delete', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ requestId: req.id }),
-                              });
-
-                              alert('Project request deleted from your dashboard.');
-                              if (email) fetchRequests(email);
-                            } catch (e: any) {
-                              alert('Project request removed from your dashboard.');
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={noteDrafts[req.id] || ''}
+                            onChange={(e) =>
+                              setNoteDrafts((prev) => ({ ...prev, [req.id]: e.target.value }))
                             }
-                          }}
-                          className="bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/20 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all w-fit cursor-pointer flex items-center gap-1.5"
-                        >
-                          <Trash2 size={12} />
-                          <span>Delete Request</span>
-                        </button>
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSendProjectNote(req.id);
+                              }
+                            }}
+                            placeholder="Post a note, question, or revision request for the studio team..."
+                            className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs focus:outline-none focus:border-teal-500"
+                          />
+                          <button
+                            type="button"
+                            disabled={sendingNoteId === req.id || !(noteDrafts[req.id] || '').trim()}
+                            onClick={() => handleSendProjectNote(req.id)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-teal-500 text-white dark:text-slate-950 font-bold text-xs cursor-pointer disabled:opacity-50"
+                          >
+                            {sendingNoteId === req.id ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : (
+                              <Send size={12} />
+                            )}
+                            <span>Send</span>
+                          </button>
+                        </div>
                       </div>
 
-                      {/* Visual Steps */}
                       {renderPipeline(req.status)}
                     </div>
                   ))}
                 </div>
               )}
+            </section>
+          )}
 
-              {/* Store Purchases & Digital Deliverables Section */}
-              <div className="mt-8 pt-8 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex flex-col gap-1">
-                    <h3 className="font-extrabold text-lg text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                      <ShoppingBag size={20} className="text-teal-500" />
-                      <span>Store Purchases & Digital Deliverables ({orders.length})</span>
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Your acquired digital assets, templates, source archives, and attached briefs.
-                    </p>
-                  </div>
+          {/* SECTION 2: Store Purchases & Instant Digital Downloads */}
+          {(portalTab === 'all' || portalTab === 'orders') && (
+            <section className="space-y-4">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <ShoppingBag size={18} className="text-teal-500" />
+                <span>Store Purchases &amp; Digital Deliverables</span>
+              </h2>
+
+              {visibleOrders.length === 0 ? (
+                <div className="studio-card rounded-2xl p-10 text-center space-y-3">
+                  <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                    No store purchases yet.
+                  </p>
+                  <Link
+                    href="/store"
+                    className="inline-block px-4 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-bold"
+                  >
+                    Explore Digital Store
+                  </Link>
                 </div>
-
-                {orders.filter((ord) => {
-                  if (scopeFilter === 'personal') return ord.scope_type !== 'organization';
-                  if (scopeFilter === 'organization') return ord.scope_type === 'organization';
-                  return true;
-                }).length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-12 text-center gap-3 bg-slate-50/50 dark:bg-slate-950/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
-                    <ShoppingBag size={36} className="text-slate-350 dark:text-slate-650" />
-                    <div>
-                      <span className="text-sm font-bold text-slate-700 dark:text-slate-300 block">No store purchases found</span>
-                      <span className="text-xs text-slate-400 block mt-0.5">Templates or asset bundles you purchase from our Studio Store will appear here.</span>
-                    </div>
-                    <Link
-                      href="/store"
-                      className="mt-1 rounded-xl bg-teal-500 hover:bg-teal-600 text-white text-xs font-bold px-4 py-2 transition-all shadow-xs"
-                    >
-                      Browse Studio Store
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-4">
-                    {orders
-                      .filter((ord) => {
-                        if (scopeFilter === 'personal') return ord.scope_type !== 'organization';
-                        if (scopeFilter === 'organization') return ord.scope_type === 'organization';
-                        return true;
-                      })
-                      .map((ord) => (
-                        <div
-                          key={ord.id}
-                          className="border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-6 bg-slate-50/20 dark:bg-slate-950/20 flex flex-col gap-4 transition-all"
-                        >
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/60 pb-3">
-                            <div className="flex items-center gap-3 flex-wrap">
-                              <span className="font-mono text-xs font-black text-slate-700 dark:text-slate-300">
-                                Order #{ord.id.substring(0, 8)}
-                              </span>
-
-                              {ord.scope_type === 'organization' ? (
-                                <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 px-2.5 py-0.5 rounded-full">
-                                  <Building2 size={10} />
-                                  <span>Org: {ord.organization_name || 'Organization'}</span>
-                                </span>
-                              ) : (
-                                <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider bg-slate-200/60 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300/40 dark:border-slate-700/40 px-2.5 py-0.5 rounded-full">
-                                  <User size={10} />
-                                  <span>Personal</span>
-                                </span>
-                              )}
-
-                              <span className="text-[10px] text-slate-400">
-                                {new Date(ord.created_at).toLocaleDateString()}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-3">
-                              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                                <CheckCircle2 size={12} />
-                                <span>Completed & Paid</span>
-                              </span>
-                              <span className="text-sm font-black text-slate-800 dark:text-slate-200">
-                                ${Number(ord.total_amount).toFixed(2)}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Order items list */}
-                          <div className="flex flex-col gap-2">
-                            <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">Purchased Items:</span>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {ord.items && ord.items.length > 0 ? (
-                                ord.items.map((it, i) => (
-                                  <div key={i} className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/50">
-                                    <div className="flex items-center gap-2">
-                                      <ShoppingBag size={14} className="text-teal-500" />
-                                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{it.product_name}</span>
-                                    </div>
-                                    <a
-                                      href="https://eternals.studio/downloads/sample-package.zip"
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="flex items-center gap-1 px-3 py-1 rounded-lg bg-teal-500/10 hover:bg-teal-500/20 text-teal-600 dark:text-teal-400 text-xs font-bold transition-all"
-                                    >
-                                      <Download size={12} />
-                                      <span>Download</span>
-                                    </a>
-                                  </div>
-                                ))
-                              ) : (
-                                <div className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/50">
-                                  <div className="flex items-center gap-2">
-                                    <ShoppingBag size={14} className="text-teal-500" />
-                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Digital Package Assets</span>
-                                  </div>
-                                  <a
-                                    href="https://eternals.studio/downloads/sample-package.zip"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="flex items-center gap-1 px-3 py-1 rounded-lg bg-teal-500/10 hover:bg-teal-500/20 text-teal-600 dark:text-teal-400 text-xs font-bold transition-all"
-                                  >
-                                    <Download size={12} />
-                                    <span>Download Assets</span>
-                                  </a>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Order Attachments & File Upload */}
-                          <div className="flex flex-col gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/50">
-                            <div className="flex items-center justify-between gap-4 flex-wrap">
-                              <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
-                                <Paperclip size={12} className="text-teal-500" />
-                                <span>Attached Project Briefs & Brand Assets ({ord.attachments?.length || 0})</span>
-                              </span>
-
-                              <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-500/10 hover:bg-teal-500/20 text-teal-600 dark:text-teal-400 border border-teal-500/20 text-xs font-bold transition-all cursor-pointer">
-                                {uploadingId === ord.id ? (
-                                  <>
-                                    <Loader2 size={12} className="animate-spin" />
-                                    <span>Uploading...</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Upload size={12} />
-                                    <span>Upload & Attach Brief</span>
-                                  </>
-                                )}
-                                <input
-                                  type="file"
-                                  className="hidden"
-                                  disabled={uploadingId === ord.id}
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) handleFileUpload(ord.id, file, true);
-                                  }}
-                                />
-                              </label>
-                            </div>
-
-                            {ord.attachments && ord.attachments.length > 0 && (
-                              <div className="flex flex-col gap-1.5 mt-1">
-                                {ord.attachments.map((att) => (
-                                  <div
-                                    key={att.id}
-                                    className="flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/50 rounded-xl p-2.5 text-xs"
-                                  >
-                                    <div className="flex items-center gap-2 overflow-hidden">
-                                      <FileText size={14} className="text-teal-500 shrink-0" />
-                                      <span className="font-bold text-slate-800 dark:text-slate-200 truncate">{att.name}</span>
-                                      <span className="text-[10px] text-slate-400">({(att.size / 1024).toFixed(1)} KB)</span>
-                                    </div>
-                                    <a
-                                      href={att.url}
-                                      download={att.name}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="text-teal-500 hover:underline font-bold text-xs shrink-0 flex items-center gap-1"
-                                    >
-                                      <span>Download</span>
-                                      <ExternalLink size={10} />
-                                    </a>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
+              ) : (
+                <div className="space-y-4">
+                  {visibleOrders.map((ord) => (
+                    <div key={ord.id} className="studio-card rounded-2xl p-6 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/60 dark:border-slate-800 pb-3">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <span className="font-mono text-xs font-bold text-slate-800 dark:text-slate-200">
+                            Order #{ord.id.slice(0, 8)}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            {new Date(ord.created_at).toLocaleDateString()}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                            {ord.status}
+                          </span>
                         </div>
-                      ))}
-                  </div>
-                )}
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+                            ${Number(ord.total_amount).toFixed(2)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setReceiptOrder(ord)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-semibold hover:border-teal-500/40 cursor-pointer"
+                          >
+                            <Printer size={12} />
+                            <span>Receipt</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {ord.items && ord.items.length > 0 && (
+                        <div className="space-y-2">
+                          {ord.items.map((it) => (
+                            <div
+                              key={it.id}
+                              className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/60 dark:border-slate-800 text-xs"
+                            >
+                              <div>
+                                <span className="font-bold text-slate-900 dark:text-white block">
+                                  {it.product_name}
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  ${Number(it.price).toFixed(2)}
+                                </span>
+                              </div>
+                              {it.download_file_url ? (
+                                <a
+                                  href={it.download_file_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-500 text-slate-950 font-bold text-xs"
+                                >
+                                  <Download size={12} />
+                                  <span>Download</span>
+                                </a>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">Delivered via Email</span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* SECTION 3: Submitted Inquiries */}
+          {(portalTab === 'all' || portalTab === 'inquiries') && (
+            <section className="space-y-4">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Mail size={18} className="text-teal-500" />
+                <span>My Support &amp; Business Inquiries</span>
+              </h2>
+
+              {inquiries.length === 0 ? (
+                <div className="studio-card rounded-2xl p-8 text-center text-xs text-slate-500">
+                  No general inquiries submitted from this email address yet.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {inquiries.map((inq) => (
+                    <div key={inq.id} className="studio-card rounded-2xl p-5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                          {inq.subject}
+                        </h3>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-100 dark:bg-slate-800 text-teal-500">
+                          {inq.status || 'unread'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-3 whitespace-pre-wrap">
+                        {inq.message}
+                      </p>
+                      <span className="text-[10px] text-slate-400 block">
+                        Sent {new Date(inq.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      </main>
+
+      {/* In-Portal Quick Project Request Modal */}
+      {newReqModalOpen && (
+        <div
+          className="fixed inset-0 z-[120] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => setNewReqModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200/70 dark:border-slate-800">
+              <h3 className="font-bold text-base text-slate-900 dark:text-white">
+                New Custom Project Request
+              </h3>
+              <button
+                onClick={() => setNewReqModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateQuickRequest} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Project Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newReqForm.subject}
+                  onChange={(e) => setNewReqForm({ ...newReqForm, subject: e.target.value })}
+                  placeholder="e.g. Custom Brand Identity & Animated Stream Kit"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm focus:outline-none focus:border-teal-500"
+                />
               </div>
 
-            </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">
+                    Discipline
+                  </label>
+                  <select
+                    value={newReqForm.serviceCategory}
+                    onChange={(e) =>
+                      setNewReqForm({ ...newReqForm, serviceCategory: e.target.value })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs"
+                  >
+                    <option>Branding &amp; Visual Identity</option>
+                    <option>Web App &amp; Storefront</option>
+                    <option>Motion &amp; Broadcast Pack</option>
+                    <option>3D Modeling &amp; Renders</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">
+                    Budget Range
+                  </label>
+                  <select
+                    value={newReqForm.budget}
+                    onChange={(e) => setNewReqForm({ ...newReqForm, budget: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs"
+                  >
+                    <option>Under $250</option>
+                    <option>$250 – $500</option>
+                    <option>$500 – $1,500</option>
+                    <option>$1,500+</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setNewReqForm({ ...newReqForm, scopeType: 'personal' })}
+                  className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                    newReqForm.scopeType === 'personal'
+                      ? 'bg-teal-500 text-slate-950 border-teal-500'
+                      : 'border-slate-200 dark:border-slate-800 text-slate-500'
+                  }`}
+                >
+                  Personal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewReqForm({ ...newReqForm, scopeType: 'organization' })}
+                  className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                    newReqForm.scopeType === 'organization'
+                      ? 'bg-teal-500 text-slate-950 border-teal-500'
+                      : 'border-slate-200 dark:border-slate-800 text-slate-500'
+                  }`}
+                >
+                  Organization
+                </button>
+              </div>
+
+              {newReqForm.scopeType === 'organization' && (
+                <input
+                  type="text"
+                  required
+                  value={newReqForm.organizationName}
+                  onChange={(e) =>
+                    setNewReqForm({ ...newReqForm, organizationName: e.target.value })
+                  }
+                  placeholder="Organization / Clan / Company Name"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs"
+                />
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Reference Link (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={newReqForm.fileUrl}
+                  onChange={(e) => setNewReqForm({ ...newReqForm, fileUrl: e.target.value })}
+                  placeholder="https://drive.google.com/... or Figma link"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Project Scope &amp; Deliverables *
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  value={newReqForm.description}
+                  onChange={(e) => setNewReqForm({ ...newReqForm, description: e.target.value })}
+                  placeholder="Describe your vision, deliverables, formats, and goals..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs resize-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submittingNewReq}
+                className="w-full py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                {submittingNewReq ? 'Submitting...' : 'Submit Project Request'}
+              </button>
+            </form>
           </div>
-        </section>
-      </main>
+        </div>
+      )}
+
+      {/* Printable Order Receipt Modal */}
+      {receiptOrder && (
+        <div
+          className="fixed inset-0 z-[120] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => setReceiptOrder(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="font-bold text-base">Eternals Studio — Receipt</h3>
+                <p className="font-mono text-[11px] text-slate-400">
+                  Order #{receiptOrder.id.slice(0, 12)}
+                </p>
+              </div>
+              <button onClick={() => setReceiptOrder(null)} className="text-slate-400 cursor-pointer">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Billed To:</span>
+                <span className="font-semibold">{receiptOrder.user_email}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Date:</span>
+                <span>{new Date(receiptOrder.created_at).toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">License Scope:</span>
+                <span className="capitalize">
+                  {receiptOrder.scope_type || 'personal'}
+                  {receiptOrder.organization_name ? ` (${receiptOrder.organization_name})` : ''}
+                </span>
+              </div>
+            </div>
+            <div className="border-t border-slate-200/70 dark:border-slate-800 pt-3 space-y-1.5 text-xs">
+              {(receiptOrder.items || []).map((it) => (
+                <div key={it.id} className="flex justify-between">
+                  <span>{it.product_name}</span>
+                  <span className="font-mono font-bold">${Number(it.price).toFixed(2)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between pt-2 border-t border-slate-200/70 dark:border-slate-800 font-bold text-sm">
+                <span>Total Paid</span>
+                <span className="font-mono">${Number(receiptOrder.total_amount).toFixed(2)}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Printer size={14} />
+              <span>Print / Save PDF Receipt</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      <ReviewModal isOpen={reviewModalOpen} onClose={() => setReviewModalOpen(false)} />
 
       <Footer />
     </>

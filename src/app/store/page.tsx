@@ -1,290 +1,402 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useUser } from '@clerk/nextjs';
+import Link from 'next/link';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { supabase } from '../../lib/supabase';
-import { ShoppingCart, Tag, Sparkles, CheckCircle2, Trash2 } from 'lucide-react';
+import MediaRenderer, { isAnimatedMediaUrl } from '../../components/MediaRenderer';
+import ProductEditorModal from '../../components/ProductEditorModal';
+import DiscountManagerModal from '../../components/DiscountManagerModal';
+import {
+  Product,
+  FALLBACK_PRODUCTS,
+  getProductPricing,
+  isProductSoldOut,
+  markProductAsSold,
+} from '../../lib/catalog';
 import { useCart } from '../../context/CartContext';
 import { useAdmin } from '../../context/AdminContext';
-
-import { Product, FALLBACK_PRODUCTS, isProductSoldOut } from '../../lib/catalog';
-import Link from 'next/link';
+import {
+  CheckCircle2,
+  Trash2,
+  Edit3,
+  Plus,
+  Tag,
+  Film,
+  Sparkles,
+  ShoppingCart,
+} from 'lucide-react';
 
 export default function Store() {
   return (
-    <React.Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <p className="text-sm font-bold text-slate-500">Loading catalog...</p>
-      </div>
-    }>
+    <React.Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center">
+          <p className="text-sm font-medium text-slate-500">Loading store catalog...</p>
+        </div>
+      }
+    >
       <StoreContent />
     </React.Suspense>
   );
 }
 
 function StoreContent() {
-  const { isSignedIn } = useUser();
   const searchParams = useSearchParams();
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<Product[]>(FALLBACK_PRODUCTS);
+  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<string>('all');
   const [showSuccess, setShowSuccess] = useState<boolean>(false);
-  const { cart, addToCart, removeFromCart, clearCart, checkoutLoading, handleCheckout } = useCart();
-  const { isAdminMode, catalogVersion, triggerCatalogRefresh } = useAdmin();
 
-  // Fetch products from database, fall back to rich catalog items
-  useEffect(() => {
-    async function getProducts() {
-      const localCustom = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('localCustomProducts') || '[]') : [];
-      const deletedIds = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('deletedProductIds') || '[]') : [];
+  const { addToCart, clearCart } = useCart();
+  const { hasAdminPrivileges, catalogVersion, triggerCatalogRefresh } = useAdmin();
 
-      try {
-        const { data, error } = await supabase.from('products').select('*');
-        if (error) throw error;
-        if (data && data.length > 0) {
-          // Merge database items with fallback products so all detailed graphics exist
-          const merged = [...data];
-          FALLBACK_PRODUCTS.forEach(fb => {
-            if (!merged.some(p => p.id === fb.id || p.name === fb.name)) {
-              merged.push(fb);
-            }
-          });
-          const combined = [...merged, ...localCustom];
-          setProducts(combined.filter((p: Product) => !deletedIds.includes(p.id)));
-        } else {
-          const combined = [...FALLBACK_PRODUCTS, ...localCustom];
-          setProducts(combined.filter((p: Product) => !deletedIds.includes(p.id)));
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [discountModalOpen, setDiscountModalOpen] = useState(false);
+
+  const loadProducts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/products', { cache: 'no-store' });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.products)) {
+        const localCustom =
+          typeof window !== 'undefined'
+            ? JSON.parse(localStorage.getItem('localCustomProducts') || '[]')
+            : [];
+        const deletedIds =
+          typeof window !== 'undefined'
+            ? JSON.parse(localStorage.getItem('deletedProductIds') || '[]')
+            : [];
+
+        const merged = [...data.products];
+        for (const lp of localCustom) {
+          if (!merged.some((p) => p.id === lp.id)) {
+            merged.push(lp);
+          }
         }
-      } catch (err) {
-        console.log('Using local fallback products due to connection limits');
-        const combined = [...FALLBACK_PRODUCTS, ...localCustom];
-        setProducts(combined.filter((p: Product) => !deletedIds.includes(p.id)));
+        setProducts(merged.filter((p) => !deletedIds.includes(p.id)));
       }
+    } catch {
+      setProducts(FALLBACK_PRODUCTS);
+    } finally {
+      setLoading(false);
     }
-    getProducts();
+  }, []);
 
-    // Check url search parameters for payment notifications
+  useEffect(() => {
+    loadProducts();
+  }, [loadProducts, catalogVersion]);
+
+  useEffect(() => {
     if (searchParams.get('success')) {
       setShowSuccess(true);
+      const exclusiveParam = searchParams.get('exclusive');
+      if (exclusiveParam) {
+        const ids = exclusiveParam.split(',').filter(Boolean);
+        ids.forEach((id) => markProductAsSold(id));
+        fetch('/api/products', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ soldIds: ids }),
+        }).then(() => loadProducts());
+      }
       clearCart();
     }
-  }, [searchParams, catalogVersion]);
+  }, [searchParams, clearCart, loadProducts]);
 
   const handleDeleteProduct = async (product: Product) => {
-    if (!confirm(`Are you sure you want to delete "${product.name}"?`)) return;
+    if (!confirm(`Remove "${product.name}" from the store?`)) return;
 
-    // 1. Immediately remove from local card list state
     setProducts((prev) => prev.filter((p) => p.id !== product.id));
 
-    // 2. Persist deleted product ID in localStorage
     try {
       const deleted = JSON.parse(localStorage.getItem('deletedProductIds') || '[]');
       if (!deleted.includes(product.id)) {
         localStorage.setItem('deletedProductIds', JSON.stringify([...deleted, product.id]));
       }
+    } catch {}
 
-      // Also clean localCustomProducts
-      const localCustom = JSON.parse(localStorage.getItem('localCustomProducts') || '[]');
-      const updatedLocal = localCustom.filter((p: any) => p.id !== product.id);
-      localStorage.setItem('localCustomProducts', JSON.stringify(updatedLocal));
-    } catch (e) {
-      console.warn('Error updating localStorage for product deletion:', e);
-    }
-
-    // 3. Delete from Supabase database via API route
     try {
-      const response = await fetch(`/api/admin/products?id=${product.id}`, {
+      await fetch(`/api/admin/products?id=${encodeURIComponent(product.id)}`, {
         method: 'DELETE',
       });
-      const data = await response.json();
+    } catch {}
 
-      if (response.ok) {
-        alert(`Successfully deleted "${product.name}"!`);
-        triggerCatalogRefresh();
-      } else {
-        console.warn('API route delete warning:', data.error);
-        alert(`Deleted "${product.name}" from your catalog.`);
-        triggerCatalogRefresh();
-      }
-    } catch (err: any) {
-      console.warn('API deletion failed, removed locally:', err.message);
-      alert(`Deleted "${product.name}" from catalog.`);
-      triggerCatalogRefresh();
-    }
+    triggerCatalogRefresh();
   };
 
   const categories = [
-    { value: 'all', label: 'All Products' },
+    { value: 'all', label: 'All Assets' },
     { value: 'templates', label: 'Templates' },
-    { value: 'graphics', label: 'Graphics' },
+    { value: 'graphics', label: 'Graphics & Motion' },
     { value: 'assets', label: '3D Assets' },
-    { value: 'presets', label: 'Presets' },
+    { value: 'presets', label: 'LUTs & Presets' },
   ];
 
-  const filteredProducts = filter === 'all'
-    ? products
-    : products.filter(p => p.category === filter);
-
-  const cartTotal = cart.reduce((sum, item) => sum + Number(item.price), 0);
+  const filteredProducts =
+    filter === 'all' ? products : products.filter((p) => p.category === filter);
 
   return (
     <>
       <Navbar />
 
-      <main className="flex-1 relative overflow-hidden bg-transparent text-slate-900 dark:text-slate-50 py-16 px-6 sm:px-8">
-        
-        {/* Success Alert Banner */}
+      <main className="flex-1 relative overflow-hidden bg-transparent text-slate-900 dark:text-slate-50 py-14 px-6 sm:px-8">
         {showSuccess && (
-          <div className="mx-auto max-w-4xl mb-8 p-6 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center gap-4">
-            <CheckCircle2 size={32} />
-            <div>
-              <h3 className="font-extrabold text-lg">Purchase Successful!</h3>
-              <p className="text-sm font-medium opacity-90">Thank you for your order. Your digital items are now available for download inside your email inbox.</p>
+          <div className="mx-auto max-w-7xl mb-8 p-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <CheckCircle2 size={26} className="shrink-0" />
+              <div>
+                <h3 className="font-bold text-base">Order Confirmed</h3>
+                <p className="text-xs opacity-90">
+                  Your digital assets are unlocked in your Client Portal and a receipt has been sent to your email.
+                </p>
+              </div>
             </div>
+            <Link
+              href="/client"
+              className="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs shrink-0"
+            >
+              Open Client Portal
+            </Link>
           </div>
         )}
 
-        {/* Header */}
-        <section className="mx-auto max-w-7xl relative z-10 text-center flex flex-col items-center gap-4 py-8 mb-12">
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
-            Our <span className="bg-gradient-to-r from-teal-400 to-indigo-500 bg-clip-text text-transparent">Store</span>
-          </h1>
-          <p className="text-lg font-medium text-slate-500 dark:text-slate-400 max-w-xl">
-            Premium templates, graphic resources, and digital assets.
-          </p>
+        {/* Store Header */}
+        <section className="mx-auto max-w-7xl relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-6 pb-10 mb-10 border-b border-slate-200/70 dark:border-white/10">
+          <div className="space-y-3 max-w-2xl">
+            <span className="font-mono text-xs uppercase tracking-[0.22em] text-slate-700 dark:text-[#00FFDF] font-semibold">
+              // Digital Asset Marketplace
+            </span>
+            <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Studio Store
+            </h1>
+            <p className="text-base text-slate-600 dark:text-slate-400 leading-relaxed">
+              Production-ready templates, animated broadcast graphics, 3D models, and 1-of-1 exclusive brand identities with instant commercial licensing.
+            </p>
+          </div>
+
+          {hasAdminPrivileges && (
+            <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+              <button
+                onClick={() => setDiscountModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0A0C11] hover:border-[#00FFDF]/50 text-xs font-mono uppercase tracking-wider font-bold transition-all cursor-pointer"
+              >
+                <Tag size={14} className="text-[#00FFDF]" />
+                <span>Manage Discounts</span>
+              </button>
+              <button
+                onClick={() => {
+                  setEditingProduct(null);
+                  setEditorOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#00FFDF] hover:bg-[#00E6C8] text-black font-bold font-mono uppercase tracking-wider text-xs shadow-sm transition-all cursor-pointer"
+              >
+                <Plus size={15} />
+                <span>Add Product</span>
+              </button>
+            </div>
+          )}
         </section>
 
         {/* Category Filters */}
-        <section className="mx-auto max-w-7xl relative z-10 mb-12 flex flex-col sm:flex-row items-center justify-center gap-4 border-b border-slate-200/40 dark:border-slate-800/40 pb-8">
-          <span className="text-sm font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Filter by:</span>
-          <div className="flex flex-wrap gap-2.5">
-            {categories.map((cat) => (
-              <button
-                key={cat.value}
-                onClick={() => setFilter(cat.value)}
-                className={`px-4 py-2 rounded-xl text-sm font-bold transition-all duration-200 cursor-pointer ${
-                  filter === cat.value
-                    ? 'bg-teal-500 text-white shadow-md shadow-teal-500/20'
-                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-850'
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
+        <section className="mx-auto max-w-7xl relative z-10 mb-10 flex flex-wrap items-center gap-2">
+          {categories.map((cat) => (
+            <button
+              key={cat.value}
+              onClick={() => setFilter(cat.value)}
+              className={`px-3.5 py-2 rounded-lg text-[11px] font-mono uppercase tracking-[0.1em] font-semibold transition-all cursor-pointer ${
+                filter === cat.value
+                  ? 'bg-slate-900 text-white dark:bg-[#00FFDF] dark:text-black shadow-sm'
+                  : 'bg-white dark:bg-[#0A0C11] border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-[#00FFDF]/40'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
         </section>
 
         {/* Catalog Grid */}
-        <section className="mx-auto max-w-7xl relative z-10 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          {filteredProducts.map((prod) => {
-            const isSold = prod.is_sold || isProductSoldOut(prod.id);
-            return (
+        {loading ? (
+          <div className="mx-auto max-w-7xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[...Array(4)].map((_, i) => (
               <div
-                key={prod.id}
-                className="group bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/50 rounded-2xl overflow-hidden shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg flex flex-col justify-between"
-              >
-                <div>
-                  {/* Visual Cover: Render image if present, otherwise gradient fallback */}
-                  <Link href={`/store/${prod.id}`} className="block relative aspect-[5/3] w-full bg-slate-100 dark:bg-slate-800 overflow-hidden cursor-pointer">
-                    {prod.image_url ? (
-                      <img
-                        src={prod.image_url}
-                        alt={prod.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                    ) : (
-                      <div className="w-full h-full relative overflow-hidden bg-slate-900 flex items-center justify-center">
-                        <img
-                          src="/eternals-logo.jpg"
-                          alt={prod.name}
-                          className="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-500"
-                        />
+                key={i}
+                className="h-80 rounded-2xl bg-slate-200/50 dark:bg-slate-900/60 animate-pulse"
+              />
+            ))}
+          </div>
+        ) : (
+          <section className="mx-auto max-w-7xl relative z-10 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            {filteredProducts.map((prod) => {
+              const isSold = Boolean(prod.is_sold || isProductSoldOut(prod.id));
+              const { effectivePrice, compareAtPrice, discountPercent } = getProductPricing(prod);
+              const coverMedia =
+                prod.animated_graphic_url ||
+                (prod.showcase_images && prod.showcase_images[0]) ||
+                prod.image_url;
+              const hasMotion =
+                isAnimatedMediaUrl(coverMedia) ||
+                (prod.showcase_images || []).some((u) => isAnimatedMediaUrl(u));
+
+              return (
+                <div
+                  key={prod.id}
+                  className="group studio-card rounded-2xl overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:border-[#00FFDF]/40 flex flex-col justify-between"
+                >
+                  <div>
+                    {/* Visual Cover */}
+                    <div className="relative aspect-[16/10] w-full bg-black overflow-hidden">
+                      <Link href={`/store/${encodeURIComponent(prod.id)}`} className="block w-full h-full">
+                        {coverMedia ? (
+                          <MediaRenderer
+                            src={coverMedia}
+                            alt={prod.name}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                        ) : (
+                          <img
+                            src="/eternals-logo.jpg"
+                            alt={prod.name}
+                            className="w-full h-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-500"
+                          />
+                        )}
+                      </Link>
+
+                      {/* Top-left Status / Exclusive / Sale Badges */}
+                      <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 pointer-events-none">
+                        {prod.is_exclusive && (
+                          <span
+                            className={`inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md shadow-sm ${
+                              isSold
+                                ? 'bg-rose-500 text-white'
+                                : 'bg-amber-400 text-slate-950'
+                            }`}
+                          >
+                            <Sparkles size={9} />
+                            <span>{isSold ? 'SOLD OUT' : '1-OF-1'}</span>
+                          </span>
+                        )}
+
+                        {discountPercent && !isSold && (
+                          <span className="text-[9px] font-mono font-black uppercase tracking-wider px-2 py-0.5 rounded bg-[#00FFDF] text-black shadow-sm">
+                            -{discountPercent}% OFF
+                          </span>
+                        )}
+
+                        {hasMotion && (
+                          <span className="inline-flex items-center gap-1 text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-black/85 text-[#00FFDF] border border-[#00FFDF]/30">
+                            <Film size={9} />
+                            <span>Animated</span>
+                          </span>
+                        )}
                       </div>
-                    )}
 
-                    {/* Category Badge */}
-                    <span className="absolute top-3 right-3 text-[10px] font-black uppercase tracking-wider bg-teal-500 text-white px-2.5 py-1 rounded-md shadow-sm">
-                      {prod.category}
-                    </span>
-
-                    {/* Exclusive 1-of-1 Badge */}
-                    {prod.is_exclusive && (
-                      <span className={`absolute top-3 left-3 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded shadow-sm ${
-                        isSold 
-                          ? 'bg-rose-500 text-white' 
-                          : 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-black'
-                      }`}>
-                        {isSold ? 'SOLD OUT' : '1-OF-1 EXCLUSIVE'}
+                      {/* Category pill */}
+                      <span className="absolute bottom-2.5 left-3 font-mono text-[9px] font-semibold uppercase tracking-wider bg-black/80 backdrop-blur-md text-slate-200 px-2 py-0.5 rounded border border-white/15 pointer-events-none">
+                        {prod.category}
                       </span>
-                    )}
-                  </Link>
 
-                  {/* Details */}
-                  <div className="p-5 flex flex-col gap-2">
-                    <Link href={`/store/${prod.id}`}>
-                      <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100 group-hover:text-teal-500 transition-colors line-clamp-1">
-                        {prod.name}
-                      </h3>
-                    </Link>
-                    <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400 line-clamp-2 min-h-[34px]">
-                      {prod.description}
-                    </p>
-                    
-                    <div className="pt-2">
+                      {/* Admin Quick Edit / Delete */}
+                      {hasAdminPrivileges && (
+                        <div className="absolute top-3 right-3 z-20 flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingProduct(prod);
+                              setEditorOpen(true);
+                            }}
+                            className="flex h-7 px-2 items-center gap-1 rounded-lg bg-black/90 hover:bg-[#00FFDF] hover:text-black text-white text-[10px] font-mono font-bold border border-white/15 shadow cursor-pointer"
+                            title="Edit product media, price, discount & 1-of-1 status"
+                          >
+                            <Edit3 size={11} />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProduct(prod)}
+                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-black/90 hover:bg-red-500 text-slate-200 hover:text-white border border-white/15 shadow cursor-pointer"
+                            title="Delete product"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Product Copy */}
+                    <div className="p-5 flex flex-col gap-2">
+                      <Link href={`/store/${encodeURIComponent(prod.id)}`}>
+                        <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 group-hover:text-[#00FFDF] transition-colors line-clamp-1">
+                          {prod.name}
+                        </h3>
+                      </Link>
+                      <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400 line-clamp-2 min-h-[34px]">
+                        {prod.description}
+                      </p>
                       <Link
-                        href={`/store/${prod.id}`}
-                        className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline inline-flex items-center gap-1"
+                        href={`/store/${encodeURIComponent(prod.id)}`}
+                        className="text-[11px] font-mono uppercase tracking-wider font-semibold text-slate-700 dark:text-[#00FFDF] hover:underline w-fit pt-1"
                       >
-                        <span>View Specs & Showcase</span>
-                        <span>&rarr;</span>
+                        Inspect Specs &amp; Preview &rarr;
                       </Link>
                     </div>
                   </div>
-                </div>
 
-                {/* Footer action bar */}
-                <div className="p-5 pt-0">
-                  <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800/80 pt-4">
-                    <div className="flex flex-col">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase">Price</span>
-                      <span className="font-extrabold text-base text-slate-800 dark:text-slate-200">
-                        ${prod.price.toFixed(2)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {isAdminMode && (
-                        <button
-                          onClick={() => handleDeleteProduct(prod)}
-                          className="bg-red-500/15 border border-red-500/30 text-red-500 hover:bg-red-500/25 p-2 rounded-lg transition-colors cursor-pointer"
-                          title="Delete Product"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
+                  {/* Price & Cart Footer */}
+                  <div className="px-5 pb-5">
+                    <div className="flex items-center justify-between border-t border-slate-200/60 dark:border-white/10 pt-3.5">
+                      <div className="flex flex-col">
+                        <span className="text-[10px] font-mono text-slate-400 uppercase">Price</span>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="font-bold font-mono text-base text-slate-900 dark:text-white">
+                            ${effectivePrice.toFixed(2)}
+                          </span>
+                          {compareAtPrice && (
+                            <span className="text-xs font-mono text-slate-400 line-through">
+                              ${compareAtPrice.toFixed(2)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
                       {isSold ? (
-                        <span className="bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs font-bold px-3 py-2 rounded-lg cursor-not-allowed">
-                          Sold Out
+                        <span className="bg-slate-200 dark:bg-white/5 text-slate-500 dark:text-slate-400 text-xs font-mono uppercase font-bold px-3 py-2 rounded-lg cursor-not-allowed">
+                          Claimed
                         </span>
                       ) : (
                         <button
                           onClick={() => addToCart(prod)}
-                          className="bg-teal-500 hover:bg-teal-600 active:scale-95 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition-all cursor-pointer shadow-xs"
+                          className="inline-flex items-center gap-1.5 bg-slate-900 dark:bg-[#00FFDF] hover:bg-slate-800 dark:hover:bg-[#00E6C8] active:scale-95 text-white dark:text-black text-[11px] font-mono uppercase tracking-wider font-bold px-3.5 py-2 rounded-lg transition-all cursor-pointer"
                         >
-                          Add to Cart
+                          <ShoppingCart size={13} />
+                          <span>Add</span>
                         </button>
                       )}
                     </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </section>
+              );
+            })}
+          </section>
+        )}
       </main>
+
+      <ProductEditorModal
+        isOpen={editorOpen}
+        product={editingProduct}
+        onClose={() => setEditorOpen(false)}
+        onSaved={() => {
+          loadProducts();
+          triggerCatalogRefresh();
+        }}
+      />
+
+      <DiscountManagerModal
+        isOpen={discountModalOpen}
+        onClose={() => setDiscountModalOpen(false)}
+      />
 
       <Footer />
     </>

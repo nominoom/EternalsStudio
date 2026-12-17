@@ -26,10 +26,10 @@ export default function LiveEditorBar() {
   const handleSave = async () => {
     const success = await saveSiteContent();
     if (success) {
-      setToastMessage('✨ Site changes saved and published live!');
+      setToastMessage('Site changes saved and published live.');
       setTimeout(() => setToastMessage(null), 4000);
     } else {
-      setToastMessage('⚠️ Save failed. Check connection.');
+      setToastMessage('Save failed. Check connection.');
       setTimeout(() => setToastMessage(null), 4000);
     }
   };
@@ -45,12 +45,12 @@ export default function LiveEditorBar() {
       )}
 
       {/* Floating Top Admin Live Editor Toolbar */}
-      <div className="sticky top-0 z-[60] w-full bg-slate-900/95 border-b border-slate-800 text-slate-100 backdrop-blur-xl px-4 py-2.5 shadow-xl transition-all duration-300">
+      <div className="sticky top-0 z-[60] w-full bg-black/95 border-b border-white/10 text-slate-100 backdrop-blur-xl px-4 py-2.5 shadow-xl transition-all duration-300">
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           
           {/* Left Status Indicator */}
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 font-black uppercase tracking-wider text-teal-400 text-[11px]">
+            <div className="flex items-center gap-2 font-mono font-bold uppercase tracking-wider text-[#00FFDF] text-[11px]">
               <Shield className="h-4 w-4" />
               <span>Admin Website Editor</span>
             </div>
@@ -88,7 +88,7 @@ export default function LiveEditorBar() {
               }`}
             >
               <Edit3 size={13} />
-              <span>{isEditMode ? 'Exit Edit Mode' : '✏️ Enable Live Editor'}</span>
+              <span>{isEditMode ? 'Exit Edit Mode' : 'Enable Live Editor'}</span>
             </button>
 
             {/* Discard Changes */}
@@ -115,7 +115,7 @@ export default function LiveEditorBar() {
                 }`}
               >
                 <Save size={13} />
-                <span>{isSaving ? 'Saving...' : '💾 Save & Confirm Changes'}</span>
+                <span>{isSaving ? 'Saving...' : 'Save & Confirm Changes'}</span>
               </button>
             )}
 

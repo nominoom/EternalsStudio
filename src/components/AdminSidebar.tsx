@@ -75,13 +75,13 @@ export default function AdminSidebar() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setFeedback({ type: 'error', message: 'Please select a valid image file (PNG, JPG, WEBP, SVG).' });
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      setFeedback({ type: 'error', message: 'Please select an image or animated graphic (PNG, JPG, WEBP, GIF, SVG, MP4, WebM).' });
       return;
     }
 
-    if (file.size > 10 * 1024 * 1024) {
-      setFeedback({ type: 'error', message: 'Image size should be less than 10MB.' });
+    if (file.size > 20 * 1024 * 1024) {
+      setFeedback({ type: 'error', message: 'Media size should be less than 20MB.' });
       return;
     }
 
@@ -482,7 +482,7 @@ export default function AdminSidebar() {
                       <span>Upload Image File</span>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/*,video/mp4,video/webm"
                         className="hidden"
                         onChange={(e) => handleFileChange(e, 'product')}
                       />
@@ -674,7 +674,7 @@ export default function AdminSidebar() {
                       <span>Upload Project Image File</span>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/*,video/mp4,video/webm"
                         className="hidden"
                         onChange={(e) => handleFileChange(e, 'portfolio')}
                       />

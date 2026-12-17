@@ -241,10 +241,10 @@ export const COMPONENT_REGISTRY: Record<BlockType, ComponentDefinition> = {
     fields: [
       { name: 'badgeText', label: 'Badge Text', type: 'text', defaultValue: 'Featured' }
     ],
-    defaultContent: { badgeText: '⚡ Now Live' },
+    defaultContent: { badgeText: 'NOW LIVE' },
     defaultStyles: {
-      backgroundColor: 'rgba(20, 184, 166, 0.1)',
-      textColor: '#2dd4bf',
+      backgroundColor: 'rgba(0, 255, 223, 0.1)',
+      textColor: '#00FFDF',
       borderRadius: '9999px',
       paddingLeft: '0.75rem',
       paddingRight: '0.75rem',

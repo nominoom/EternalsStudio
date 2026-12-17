@@ -101,6 +101,8 @@ export interface SiteContent {
     showAnnouncementBar: boolean;
     heroImageUrl?: string;
     aboutHeaderImageUrl?: string;
+    servicesBannerImageUrl?: string;
+    portfolioBannerImageUrl?: string;
   };
   hero: {
     badgeText: string;
@@ -148,6 +150,8 @@ export interface SiteContent {
   };
   contactPage: {
     email: string;
+    supportEmail?: string;
+    businessEmail?: string;
     phone: string;
     discordUrl: string;
     locationText: string;
@@ -183,21 +187,23 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   branding: {
     siteName: 'Eternals Studio',
     logoUrl: '/eternals-logo.jpg',
-    logoSubtitle: 'Digital Assets & Custom Design',
-    announcementBarText: '🚀 Flash Sale! Use code ETERNAL25 for 25% off all 3D asset bundles.',
-    announcementBarLink: '/store',
+    logoSubtitle: 'Brand Systems, Motion & Web Engineering',
+    announcementBarText: 'Loyalty & Partner Program Open — Earn up to 20% weekly commission or use code ETERNAL25 in the Store.',
+    announcementBarLink: '/partners',
     showAnnouncementBar: true,
     heroImageUrl: '/eternals-logo.jpg',
-    aboutHeaderImageUrl: '/eternals-logo.jpg'
+    aboutHeaderImageUrl: '/eternals-logo.jpg',
+    servicesBannerImageUrl: '/eternals-logo.jpg',
+    portfolioBannerImageUrl: '/eternals-logo.jpg'
   },
   hero: {
-    badgeText: 'Now Powered by Next.js',
-    titleLine1: 'Welcome to',
-    titleHighlight: 'Eternals Studio',
-    description: 'Where Ideas Become Reality. We transform visions into high-performance web applications, striking graphical assets, and immersive 3D models.',
-    primaryCtaText: 'Start Your Project',
+    badgeText: 'Design, Motion & Engineering Collective',
+    titleLine1: 'Visual Systems Built for',
+    titleHighlight: 'Modern Brands & Esports',
+    description: 'Eternals Studio crafts bespoke brand identities, broadcast motion packages, 3D spatial assets, and production web applications built to stand apart.',
+    primaryCtaText: 'Start a Project',
     primaryCtaLink: '/contact',
-    secondaryCtaText: 'View Our Work',
+    secondaryCtaText: 'Explore Work',
     secondaryCtaLink: '/portfolio',
     showHero: true
   },
@@ -217,7 +223,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
       bio: 'Architecting ultra-fast web experiences, cloud infrastructure, and custom platform integrations for creators and esports organizations.',
       specialties: ['Next.js / React', 'Cloud Infrastructure', 'Stripe Architecture'],
       discord: 'fives#0001',
-      twitter: 'https://twitter.com/eternals',
+      twitter: 'https://x.com/EternalsVisual',
       github: 'https://github.com'
     },
     {
@@ -358,6 +364,8 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   },
   contactPage: {
     email: 'Eternalsanctuarygg@gmail.com',
+    supportEmail: 'Support@eternals.studio',
+    businessEmail: 'Eternalsanctuarygg@gmail.com',
     phone: '(240) 523-3976',
     discordUrl: 'https://discord.gg/eternals',
     locationText: 'Remote First • Global Studio',
@@ -365,8 +373,8 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   },
   footer: {
     copyrightText: `© ${new Date().getFullYear()} Eternals Studio. All rights reserved.`,
-    description: 'Professional graphic design, web development, and creative solutions for your business needs.',
-    twitterUrl: 'https://twitter.com',
+    description: 'Bespoke graphic design, motion graphics, 3D assets, and web engineering for brands and organizations.',
+    twitterUrl: 'https://x.com/EternalsVisual',
     githubUrl: 'https://github.com',
     discordUrl: 'https://discord.gg/eternals'
   }
@@ -484,6 +492,19 @@ export function SiteContentProvider({ children }: { children: React.ReactNode })
           const data = await res.json();
           if (data.content && typeof data.content === 'object') {
             const merged = deepMerge(DEFAULT_SITE_CONTENT, data.content);
+            if (!merged.contactPage.supportEmail) {
+              merged.contactPage.supportEmail = 'Support@eternals.studio';
+            }
+            if (!merged.contactPage.businessEmail) {
+              merged.contactPage.businessEmail = merged.contactPage.email || 'Eternalsanctuarygg@gmail.com';
+            }
+            if (
+              !merged.footer.twitterUrl ||
+              merged.footer.twitterUrl === 'https://twitter.com' ||
+              merged.footer.twitterUrl === 'https://twitter.com/eternals'
+            ) {
+              merged.footer.twitterUrl = 'https://x.com/EternalsVisual';
+            }
             setSiteContent(merged);
             setInitialContent(merged);
           }

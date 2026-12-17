@@ -1,30 +1,74 @@
 import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '../../../lib/supabase';
-import { logEvent } from '../../../lib/logger';
+import { Resend } from 'resend';
+import { supabaseAdmin } from '@/lib/supabase';
+import { logEvent } from '@/lib/logger';
+import { updateStudioStore } from '@/lib/studioStore';
+
+const resend = new Resend(process.env.RESEND_API_KEY || 're_placeholder_key');
 
 export async function POST(req: Request): Promise<Response> {
   try {
     const body = await req.json();
-    
-    // Support camelCase, snake_case, and common field names
-    const clientName = body.clientName || body.client_name || body.name || '';
-    const clientEmail = body.clientEmail || body.client_email || body.email || '';
-    const clientPhone = body.clientPhone || body.client_phone || body.phone || '';
-    const subject = body.subject || body.title || 'Custom Project Spec';
-    const description = body.description || body.desc || body.notes || subject || 'Custom request submission';
-    const fileUrl = body.fileUrl || body.file_url || body.file || '';
-    const scopeType = body.scopeType || body.scope_type || 'personal';
-    const organizationName = body.organizationName || body.organization_name || body.org || '';
-    const attachments = body.attachments || [];
-    const payoutCutPercentage = body.payoutCutPercentage || body.payout_cut_percentage || 70.0;
 
-    if (!clientName || !clientEmail || !subject) {
-      return NextResponse.json({ error: 'Missing required fields: clientName (or client_name), clientEmail (or email), and subject' }, { status: 400 }) as unknown as Response;
+    const clientName = String(
+      body.clientName ||
+        body.client_name ||
+        body.name ||
+        `${body.firstName || ''} ${body.lastName || ''}`
+    ).trim();
+    const clientEmail = String(
+      body.clientEmail || body.client_email || body.email || ''
+    )
+      .trim()
+      .toLowerCase();
+    const clientPhone = String(body.clientPhone || body.client_phone || body.phone || '').trim();
+    const subject = String(body.subject || body.title || '').trim();
+    const rawDescription = String(
+      body.description || body.desc || body.message || body.notes || ''
+    ).trim();
+    const budget = String(body.budget || '').trim();
+    const timeline = String(body.timeline || '').trim();
+    const serviceCategory = String(body.serviceCategory || '').trim();
+    const fileUrl = String(body.fileUrl || body.file_url || body.file || '').trim();
+    const scopeType =
+      body.scopeType === 'organization' || body.scope_type === 'organization'
+        ? 'organization'
+        : 'personal';
+    const organizationName = String(
+      body.organizationName || body.organization_name || body.company || body.org || ''
+    ).trim();
+    const attachments = Array.isArray(body.attachments) ? body.attachments : [];
+    const payoutCutPercentage = Number(body.payoutCutPercentage || body.payout_cut_percentage || 70.0);
+
+    if (!clientName) {
+      return NextResponse.json({ error: 'Client name is required.' }, { status: 400 });
+    }
+    if (!clientEmail || !clientEmail.includes('@')) {
+      return NextResponse.json({ error: 'A valid email address is required.' }, { status: 400 });
+    }
+    if (!subject) {
+      return NextResponse.json({ error: 'Project title / subject is required.' }, { status: 400 });
+    }
+    if (!rawDescription) {
+      return NextResponse.json(
+        { error: 'Please describe your project scope and deliverables.' },
+        { status: 400 }
+      );
     }
 
-    let request;
+    // Include structured spec metadata cleanly in description so Team & Admin see full brief
+    const specLines: string[] = [];
+    if (serviceCategory) specLines.push(`Service Discipline: ${serviceCategory}`);
+    if (budget) specLines.push(`Target Budget: ${budget}`);
+    if (timeline) specLines.push(`Target Timeline: ${timeline}`);
+    const description =
+      specLines.length > 0
+        ? `${specLines.join(' • ')}\n\n${rawDescription}`
+        : rawDescription;
+
+    let requestRecord: any = null;
+
     try {
-      // Insert into project_requests table
       const { data, error: dbError } = await supabaseAdmin
         .from('project_requests')
         .insert([
@@ -38,22 +82,19 @@ export async function POST(req: Request): Promise<Response> {
             status: 'pending',
             scope_type: scopeType,
             organization_name: organizationName || null,
-            attachments: attachments,
+            attachments,
             payout_cut_percentage: payoutCutPercentage,
-          }
+          },
         ])
         .select()
         .single();
 
-      if (dbError) {
-        throw dbError;
-      }
-      request = data;
+      if (dbError) throw dbError;
+      requestRecord = data;
     } catch (dbErr: any) {
-      console.warn('[Supabase Bypass] Failed to write project request to DB:', dbErr.message);
-      // Fallback: Create mock task object so submission succeeds without DB connections
-      request = {
-        id: `mock-req-${Date.now()}`,
+      console.warn('[Requests API] Primary table insert bypassed, saving to studioStore:', dbErr.message);
+      requestRecord = {
+        id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         client_name: clientName,
         client_email: clientEmail,
         client_phone: clientPhone || '',
@@ -63,24 +104,53 @@ export async function POST(req: Request): Promise<Response> {
         status: 'pending',
         scope_type: scopeType,
         organization_name: organizationName || '',
-        attachments: attachments,
+        attachments,
         payout_cut_percentage: payoutCutPercentage,
         created_at: new Date().toISOString(),
       };
+      await updateStudioStore((curr) => ({
+        ...curr,
+        fallbackRequests: [requestRecord, ...curr.fallbackRequests],
+      }));
     }
 
-    // Log message reception event (logEvent handles its own fallback internally)
+    // Notify business desk via Resend
+    try {
+      await resend.emails.send({
+        from: 'Eternals Studio <onboarding@resend.dev>',
+        to: process.env.ADMIN_EMAIL || 'Eternalsanctuarygg@gmail.com',
+        replyTo: clientEmail,
+        subject: `New Project Request: ${subject}`,
+        html: `
+          <div style="font-family: sans-serif; color: #0f172a; max-width: 600px;">
+            <h3>New Project Request Logged</h3>
+            <p><strong>Client:</strong> ${clientName} (${clientEmail})</p>
+            ${clientPhone ? `<p><strong>Phone:</strong> ${clientPhone}</p>` : ''}
+            <p><strong>Scope:</strong> ${scopeType}${organizationName ? ` — ${organizationName}` : ''}</p>
+            <p><strong>Subject:</strong> ${subject}</p>
+            <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 16px 0;" />
+            <p style="white-space: pre-wrap;">${description.replace(/</g, '&lt;')}</p>
+          </div>
+        `,
+      });
+    } catch {
+      // Non-blocking email notification
+    }
+
     await logEvent(
       'evt_request_received',
       'contact',
       'success',
-      `New project request submitted by ${clientName} (${clientEmail}) - Subject: "${subject}".`,
-      { client_name: clientName, email: clientEmail, subject }
+      `New project request submitted by ${clientName} (${clientEmail}) — "${subject}".`,
+      { request_id: requestRecord?.id, client_name: clientName, email: clientEmail, subject, scopeType }
     );
 
-    return NextResponse.json({ success: true, request }) as unknown as Response;
+    return NextResponse.json({ success: true, request: requestRecord });
   } catch (error: any) {
     console.error('Request Submission API Error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 }) as unknown as Response;
+    return NextResponse.json(
+      { error: error.message || 'Failed to submit project request' },
+      { status: 500 }
+    );
   }
 }

@@ -20,12 +20,12 @@ import VersionHistoryModal from '../../../components/editor/VersionHistoryModal'
 import { CMSPage, CMSSection, CMSBlock, CMSPageSEO, GlobalThemeSettings, CMSNavigation, MediaAsset } from '@/types/cms';
 
 const DEFAULT_PAGES = [
-  { id: 'main', name: 'Home (Main)', path: '/', icon: '⚡' },
-  { id: 'services', name: 'Services', path: '/services', icon: '💻' },
-  { id: 'portfolio', name: 'Portfolio', path: '/portfolio', icon: '🏆' },
-  { id: 'store', name: 'Store', path: '/store', icon: '🛍️' },
-  { id: 'about', name: 'About & Team', path: '/about', icon: '👥' },
-  { id: 'contact', name: 'Contact & Inquiries', path: '/contact', icon: '📍' },
+  { id: 'main', name: 'Home (Main)', path: '/', icon: '01' },
+  { id: 'services', name: 'Services', path: '/services', icon: '02' },
+  { id: 'portfolio', name: 'Portfolio', path: '/portfolio', icon: '03' },
+  { id: 'store', name: 'Store', path: '/store', icon: '04' },
+  { id: 'about', name: 'About & Team', path: '/about', icon: '05' },
+  { id: 'contact', name: 'Contact & Inquiries', path: '/contact', icon: '06' },
 ];
 
 export default function StandaloneEditorPage() {
@@ -106,7 +106,7 @@ export default function StandaloneEditorPage() {
           id: pageId,
           name: cmsPages[pageId].title || pageId,
           path: cmsPages[pageId].slug || `/${pageId}`,
-          icon: '📄'
+          icon: 'PG'
         });
       }
     });
@@ -182,7 +182,7 @@ export default function StandaloneEditorPage() {
       const commitNote = window.prompt('Optional commit note for this revision:', 'Published changes live via visual editor') || 'Published live';
       const ok = await publishPage(activePage, currentPageData, commitNote);
       if (ok) {
-        showToast(`🎉 Version published live! Changes are now visible to the public.`, 'success');
+        showToast('Version published live. Changes are now visible to the public.', 'success');
       } else {
         showToast('Publishing failed. Please check network connection.', 'error');
       }

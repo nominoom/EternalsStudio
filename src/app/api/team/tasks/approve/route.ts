@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase';
 import { logEvent } from '@/lib/logger';
+import { updateStudioStore } from '@/lib/studioStore';
 
 export async function POST(req: Request): Promise<Response> {
   try {
@@ -45,6 +46,13 @@ export async function POST(req: Request): Promise<Response> {
         created_at: new Date().toISOString()
       };
     }
+
+    await updateStudioStore((curr) => ({
+      ...curr,
+      fallbackRequests: curr.fallbackRequests.map((r) =>
+        r.id === requestId ? { ...r, status: 'approved' } : r
+      ),
+    }));
 
     // 5. Log delegation event
     const adminEmail = user.emailAddresses?.[0]?.emailAddress || 'admin@eternals.gg';

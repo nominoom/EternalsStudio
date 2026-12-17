@@ -2,26 +2,26 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useUser } from '@clerk/nextjs';
-
-export interface Product {
-  id: string;
-  name: string;
-  description: string;
-  price: number;
-  category: string;
-  image_url?: string;
-}
+import { DiscountCode, Product, getProductPricing } from '../lib/catalog';
 
 interface CartContextType {
   cart: Product[];
   isCartOpen: boolean;
   checkoutLoading: boolean;
+  appliedDiscount: DiscountCode | null;
+  setAppliedDiscount: (discount: DiscountCode | null) => void;
   addToCart: (product: Product) => void;
   removeFromCart: (id: string) => void;
   clearCart: () => void;
   toggleCart: () => void;
   setIsCartOpen: (isOpen: boolean) => void;
-  handleCheckout: (options?: { scopeType?: string; organizationName?: string }) => Promise<void>;
+  handleCheckout: (options?: {
+    scopeType?: string;
+    organizationName?: string;
+    discountCode?: string;
+  }) => Promise<void>;
+  cartSubtotal: number;
+  discountAmount: number;
   cartTotal: number;
 }
 
@@ -32,9 +32,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<Product[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
+  const [appliedDiscount, setAppliedDiscount] = useState<DiscountCode | null>(null);
 
-  // Safely load cart from localStorage after mounting (avoiding SSR hydration errors)
   useEffect(() => {
     const savedCart = localStorage.getItem('eternalsCart');
     if (savedCart) {
@@ -44,7 +43,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         console.error('Failed to load cart from localStorage:', e);
       }
     }
-    setIsMounted(true);
   }, []);
 
   const saveCart = (newCart: Product[]) => {
@@ -56,12 +54,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addToCart = (product: Product) => {
     if (cart.some((item) => item.id === product.id)) {
-      alert(`${product.name} is already in your cart.`);
+      setIsCartOpen(true);
       return;
     }
     const newCart = [...cart, product];
     saveCart(newCart);
-    setIsCartOpen(true); // Automatically slide open the drawer when adding items
+    setIsCartOpen(true);
   };
 
   const removeFromCart = (id: string) => {
@@ -71,38 +69,65 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const clearCart = () => {
     saveCart([]);
+    setAppliedDiscount(null);
   };
 
   const toggleCart = () => {
     setIsCartOpen((prev) => !prev);
   };
 
-  const handleCheckout = async (options?: { scopeType?: string; organizationName?: string }) => {
+  const cartSubtotal = cart.reduce((sum, item) => {
+    const { effectivePrice } = getProductPricing(item);
+    return sum + effectivePrice;
+  }, 0);
+
+  let discountAmount = 0;
+  if (appliedDiscount && appliedDiscount.active && cartSubtotal >= (appliedDiscount.min_order_amount || 0)) {
+    const eligibleSubtotal = cart.reduce((sum, item) => {
+      const matchesCat =
+        !appliedDiscount.applies_to_category ||
+        appliedDiscount.applies_to_category === 'all' ||
+        appliedDiscount.applies_to_category === item.category;
+      if (!matchesCat) return sum;
+      return sum + getProductPricing(item).effectivePrice;
+    }, 0);
+
+    if (appliedDiscount.type === 'percentage') {
+      discountAmount = Number(((eligibleSubtotal * appliedDiscount.value) / 100).toFixed(2));
+    } else {
+      discountAmount = Math.min(eligibleSubtotal, appliedDiscount.value);
+    }
+  }
+
+  const cartTotal = Math.max(0, Number((cartSubtotal - discountAmount).toFixed(2)));
+
+  const handleCheckout = async (options?: {
+    scopeType?: string;
+    organizationName?: string;
+    discountCode?: string;
+  }) => {
     if (!isSignedIn) {
-      alert('Please Sign In to complete your purchase.');
-      window.location.href = `/sign-in?redirect_url=${window.location.href}`;
+      window.location.href = `/sign-in?redirect_url=${encodeURIComponent(window.location.href)}`;
       return;
     }
 
-    if (cart.length === 0) {
-      alert('Your cart is empty.');
-      return;
-    }
+    if (cart.length === 0) return;
 
     setCheckoutLoading(true);
     try {
       const res = await fetch('/api/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           items: cart,
           scopeType: options?.scopeType || 'personal',
           organizationName: options?.organizationName || '',
+          discountCode: options?.discountCode || appliedDiscount?.code || '',
         }),
       });
       const data = await res.json();
       if (data.url) {
-        window.location.href = data.url; // Redirect to Stripe
+        window.location.href = data.url;
       } else {
         throw new Error(data.error || 'Failed to initiate checkout');
       }
@@ -113,20 +138,22 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const cartTotal = cart.reduce((sum, item) => sum + Number(item.price), 0);
-
   return (
     <CartContext.Provider
       value={{
         cart,
         isCartOpen,
         checkoutLoading,
+        appliedDiscount,
+        setAppliedDiscount,
         addToCart,
         removeFromCart,
         clearCart,
         toggleCart,
         setIsCartOpen,
         handleCheckout,
+        cartSubtotal,
+        discountAmount,
         cartTotal,
       }}
     >

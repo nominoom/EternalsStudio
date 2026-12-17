@@ -97,7 +97,7 @@ export default function SectionWrapper({
 
   const meta = SECTION_METADATA[sectionId] || {
     label: sectionId.replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
-    icon: '📦'
+    icon: 'BK'
   };
 
   return (

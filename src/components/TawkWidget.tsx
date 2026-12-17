@@ -2,44 +2,96 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Script from 'next/script';
-import { 
-  MessageSquare, 
-  X, 
-  Minus, 
-  GripHorizontal, 
-  RotateCcw, 
-  Sparkles
+import {
+  X,
+  Minus,
+  GripHorizontal,
+  RotateCcw,
+  MessageSquare,
 } from 'lucide-react';
+
+const DEFAULT_TAB_TITLE = 'Eternals Studio';
+const TAWK_SPAM_REGEX = /^\s*\(\d+\)\s*|^\s*\d+\s+new\s+messages?\b.*$/i;
 
 export default function TawkWidget() {
   const [isOpen, setIsOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  // Only inject Tawk embed script once the visitor explicitly opens Support Chat.
+  // This prevents background Tawk triggers from flashing "1 new message" / "2 new messages" in the browser tab.
+  const [shouldLoadTawk, setShouldLoadTawk] = useState(false);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
+  const cleanTitleRef = useRef<string>(DEFAULT_TAB_TITLE);
   const dragStartRef = useRef<{ mouseX: number; mouseY: number; boxX: number; boxY: number } | null>(null);
 
   useEffect(() => {
-    setMounted(true);
+    if (typeof document !== 'undefined' && document.title && !TAWK_SPAM_REGEX.test(document.title)) {
+      cleanTitleRef.current = document.title;
+    }
+
     try {
       const savedPos = localStorage.getItem('eternals_support_pos');
       if (savedPos) {
         const parsed = JSON.parse(savedPos);
-        if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-          if (
-            parsed.x >= 0 &&
-            parsed.x <= window.innerWidth - 100 &&
-            parsed.y >= 0 &&
-            parsed.y <= window.innerHeight - 100
-          ) {
-            setPosition(parsed);
-          }
+        if (
+          typeof parsed.x === 'number' &&
+          typeof parsed.y === 'number' &&
+          parsed.x >= 0 &&
+          parsed.x <= window.innerWidth - 100 &&
+          parsed.y >= 0 &&
+          parsed.y <= window.innerHeight - 100
+        ) {
+          setPosition(parsed);
         }
       }
     } catch {
       // Ignore localStorage errors
     }
   }, []);
+
+  // Guard document.title against Tawk.to's interval-based "1 new message" / "2 new messages" tab spam
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+
+    const sanitizeTitle = () => {
+      const current = document.title || '';
+      if (!current) return;
+
+      if (/^\s*\d+\s+new\s+messages?\s*$/i.test(current) || /new\s+messages?/i.test(current)) {
+        document.title = cleanTitleRef.current || DEFAULT_TAB_TITLE;
+        return;
+      }
+
+      if (/^\s*\(\d+\)\s+/.test(current)) {
+        const stripped = current.replace(/^\s*\(\d+\)\s+/, '').trim();
+        document.title = stripped || cleanTitleRef.current || DEFAULT_TAB_TITLE;
+        return;
+      }
+
+      cleanTitleRef.current = current;
+    };
+
+    sanitizeTitle();
+
+    const titleEl = document.querySelector('title');
+    const headObserver = new MutationObserver(() => {
+      sanitizeTitle();
+    });
+
+    if (titleEl) {
+      headObserver.observe(titleEl, { childList: true, characterData: true, subtree: true });
+    }
+    headObserver.observe(document.head, { childList: true, subtree: true });
+
+    return () => {
+      headObserver.disconnect();
+    };
+  }, [shouldLoadTawk]);
+
+  const handleOpenChat = () => {
+    setShouldLoadTawk(true);
+    setIsOpen(true);
+  };
 
   const handleStartDrag = (clientX: number, clientY: number) => {
     if (!cardRef.current) return;
@@ -98,7 +150,6 @@ export default function TawkWidget() {
     };
   }, [isDragging]);
 
-  // Persist position when dragging stops
   useEffect(() => {
     if (!isDragging && position) {
       try {
@@ -123,19 +174,17 @@ export default function TawkWidget() {
         }`}
       >
         <button
-          onClick={() => setIsOpen(true)}
-          className="group flex items-center gap-2.5 px-4 py-3 rounded-full bg-gradient-to-r from-teal-500 to-indigo-600 hover:from-teal-400 hover:to-indigo-500 text-white font-bold text-xs shadow-xl shadow-teal-500/25 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer border border-white/20"
+          onClick={handleOpenChat}
+          className="group flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-xl shadow-slate-950/30 transition-all duration-200 hover:-translate-y-0.5 active:scale-95 cursor-pointer border border-slate-700/80"
           aria-label="Open Customer Support Chat"
-          title="Chat with Customer Support"
+          title="Chat with Eternals Studio Support"
         >
-          <div className="relative h-6 w-6 rounded-full overflow-hidden border border-white/50 shadow-xs flex-shrink-0">
+          <div className="relative h-6 w-6 rounded-full overflow-hidden border border-teal-500/50 flex-shrink-0">
             <img src="/eternals-logo.jpg" alt="Support" className="w-full h-full object-cover" />
-            <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 border border-white"></span>
-            </span>
+            <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-400 ring-1 ring-slate-900" />
           </div>
-          <span className="hidden sm:inline tracking-wide font-extrabold">Support Chat</span>
+          <span className="hidden sm:inline tracking-tight font-semibold">Live Support</span>
+          <MessageSquare size={13} className="text-teal-400 sm:hidden" />
         </button>
       </div>
 
@@ -160,7 +209,6 @@ export default function TawkWidget() {
             : 'opacity-0 scale-90 pointer-events-none select-none'
         } ${isDragging ? 'shadow-teal-500/20 ring-2 ring-teal-500/40' : ''}`}
       >
-        {/* Custom Draggable Header */}
         <div
           onMouseDown={(e) => {
             if ((e.target as HTMLElement).closest('button')) return;
@@ -170,23 +218,20 @@ export default function TawkWidget() {
             if ((e.target as HTMLElement).closest('button')) return;
             if (e.touches[0]) handleStartDrag(e.touches[0].clientX, e.touches[0].clientY);
           }}
-          className={`px-3.5 py-2.5 bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950 text-white flex items-center justify-between select-none border-b border-slate-800 ${
+          className={`px-3.5 py-2.5 bg-slate-950 text-white flex items-center justify-between select-none border-b border-slate-800 ${
             isDragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
-          title="Click and drag to move chat window anywhere on screen"
+          title="Drag to reposition"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <GripHorizontal size={16} className="text-slate-400 flex-shrink-0" />
+            <GripHorizontal size={15} className="text-slate-500 flex-shrink-0" />
             <div className="h-5 w-5 rounded-md overflow-hidden border border-teal-500/40 flex-shrink-0">
               <img src="/eternals-logo.jpg" alt="Eternals" className="w-full h-full object-cover" />
             </div>
             <div className="flex items-center gap-1.5 truncate">
-              <span className="relative flex h-2 w-2 flex-shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <span className="font-extrabold text-xs tracking-wider uppercase text-slate-100 truncate">
-                Customer Support
+              <span className="inline-flex rounded-full h-2 w-2 bg-emerald-500 flex-shrink-0" />
+              <span className="font-bold text-xs tracking-wide text-slate-100 truncate">
+                Studio Support Desk
               </span>
             </div>
           </div>
@@ -196,7 +241,7 @@ export default function TawkWidget() {
               <button
                 type="button"
                 onClick={resetPosition}
-                title="Reset to bottom-right corner"
+                title="Reset position"
                 className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-teal-400 transition-colors cursor-pointer"
               >
                 <RotateCcw size={13} />
@@ -221,25 +266,34 @@ export default function TawkWidget() {
           </div>
         </div>
 
-        {/* Embedded Tawk Chat Container (Kept in DOM so iframe remains connected) */}
         <div className="w-full h-[460px] sm:h-[500px] bg-slate-50 dark:bg-slate-900 relative">
           <div id="tawk_6a83c98f273ff73441178fb6" className="w-full h-full" />
         </div>
       </div>
 
-      {/* Tawk.to Embedded Script Configuration */}
-      <Script id="tawk-init" strategy="afterInteractive">
-        {`
-          var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
-          Tawk_API.embedded='tawk_6a83c98f273ff73441178fb6';
-        `}
-      </Script>
-      <Script
-        id="tawk-script"
-        src="https://embed.tawk.to/6a83c98f273ff73441178fb6/1k09dlj5s"
-        strategy="afterInteractive"
-        crossOrigin={"*" as any}
-      />
+      {shouldLoadTawk && (
+        <>
+          <Script id="tawk-init" strategy="afterInteractive">
+            {`
+              var Tawk_API = Tawk_API || {}, Tawk_LoadStart = new Date();
+              Tawk_API.embedded = 'tawk_6a83c98f273ff73441178fb6';
+              Tawk_API.onLoad = function() {
+                try {
+                  if (typeof Tawk_API.disableSound === 'function') {
+                    Tawk_API.disableSound();
+                  }
+                } catch (e) {}
+              };
+            `}
+          </Script>
+          <Script
+            id="tawk-script"
+            src="https://embed.tawk.to/6a83c98f273ff73441178fb6/1k09dlj5s"
+            strategy="afterInteractive"
+            crossOrigin={'*' as any}
+          />
+        </>
+      )}
     </>
   );
 }

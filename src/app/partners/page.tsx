@@ -32,15 +32,28 @@ export default function PartnersPage() {
 
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    // Simulate submission
-    setTimeout(() => {
-      setIsSubmitting(false);
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/partners', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not submit application');
+      }
       setSubmitted(true);
-    }, 800);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Submission failed. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const tiers = [
@@ -123,17 +136,17 @@ export default function PartnersPage() {
 
       <main className="flex-1 relative overflow-hidden bg-transparent text-slate-900 dark:text-slate-50 py-16 px-6 sm:px-8">
         {/* Glow Gradients */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-gradient-to-b from-teal-500/10 via-indigo-500/5 to-transparent blur-3xl pointer-events-none" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-gradient-to-b from-[#00FFDF]/10 via-[#7F27FF]/8 to-transparent blur-3xl pointer-events-none" />
 
         {/* Hero Section */}
         <section className="mx-auto max-w-5xl relative z-10 text-center flex flex-col items-center gap-5 py-12 mb-12">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal-500/10 border border-teal-500/20 text-teal-600 dark:text-teal-400 text-xs font-bold uppercase tracking-wider">
-            <Sparkles size={14} />
-            Eternals Studio Ecosystem
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded bg-[#00FFDF]/10 border border-[#00FFDF]/25 text-slate-800 dark:text-[#00FFDF] font-mono text-[11px] font-bold uppercase tracking-[0.18em]">
+            <Sparkles size={13} />
+            // Eternals Studio Ecosystem
           </div>
 
-          <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
-            Partnership & <span className="bg-gradient-to-r from-teal-400 to-indigo-500 bg-clip-text text-transparent">Loyalty Program</span>
+          <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Partnership &amp; <span className="text-slate-900 dark:text-[#00FFDF]">Loyalty Program</span>
           </h1>
 
           <p className="text-base sm:text-xl font-medium text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
@@ -143,14 +156,14 @@ export default function PartnersPage() {
           <div className="flex flex-wrap items-center justify-center gap-4 mt-2">
             <a
               href="#apply-form"
-              className="px-6 py-3 rounded-xl bg-gradient-to-r from-teal-500 to-indigo-600 hover:from-teal-400 hover:to-indigo-500 text-white font-bold text-sm shadow-lg shadow-teal-500/20 transition-all flex items-center gap-2"
+              className="px-6 py-3.5 rounded-lg bg-[#00FFDF] hover:bg-[#00E6C8] text-black font-mono uppercase tracking-[0.08em] font-bold text-xs shadow-[0_0_24px_rgba(0,255,223,0.18)] transition-all flex items-center gap-2"
             >
               Apply as a Partner
-              <ArrowRight size={16} />
+              <ArrowRight size={15} />
             </a>
             <Link
               href="/store"
-              className="px-6 py-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-teal-500 text-slate-700 dark:text-slate-200 font-bold text-sm transition-all"
+              className="px-6 py-3.5 rounded-lg bg-white/80 dark:bg-[#0A0C11] border border-slate-200 dark:border-white/15 hover:border-[#00FFDF]/40 text-slate-700 dark:text-slate-200 font-mono uppercase tracking-[0.08em] font-bold text-xs transition-all"
             >
               Explore Studio Store
             </Link>
@@ -160,8 +173,8 @@ export default function PartnersPage() {
         {/* Partner Tiers Grid */}
         <section className="mx-auto max-w-7xl relative z-10 mb-20">
           <div className="text-center max-w-2xl mx-auto flex flex-col gap-2 mb-12">
-            <h2 className="text-3xl font-extrabold text-slate-900 dark:text-slate-50 tracking-tight">
-              Partnership Tiers & Revenue Share
+            <h2 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
+              Partnership Tiers &amp; Revenue Share
             </h2>
             <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
               Select the tier that matches your community size and creative volume.
@@ -172,14 +185,14 @@ export default function PartnersPage() {
             {tiers.map((tier, i) => (
               <div
                 key={i}
-                className={`relative rounded-3xl p-8 flex flex-col justify-between backdrop-blur-md transition-all duration-300 hover:-translate-y-1.5 ${
+                className={`relative rounded-2xl p-8 flex flex-col justify-between backdrop-blur-md transition-all duration-300 hover:-translate-y-1.5 ${
                   tier.popular
-                    ? 'bg-gradient-to-b from-teal-950/40 via-slate-900/80 to-slate-900/90 border-2 border-teal-500/60 shadow-2xl shadow-teal-500/10'
-                    : 'bg-white/80 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800/80 shadow-md'
+                    ? 'bg-[#07090D] border-2 border-[#00FFDF]/60 shadow-[0_0_32px_rgba(0,255,223,0.1)] text-white'
+                    : 'studio-card'
                 }`}
               >
                 {tier.popular && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-gradient-to-r from-teal-400 to-indigo-500 text-slate-950 font-extrabold text-xs tracking-wider uppercase shadow-md">
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded bg-[#00FFDF] text-black font-mono font-extrabold text-[11px] tracking-wider uppercase shadow-md">
                     Recommended Tier
                   </div>
                 )}
@@ -187,17 +200,17 @@ export default function PartnersPage() {
                 <div className="space-y-6">
                   <div className="flex items-center justify-between">
                     <div>
-                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-400">
                         {tier.badge}
                       </span>
-                      <h3 className="text-2xl font-extrabold text-slate-900 dark:text-slate-50 mt-1">
+                      <h3 className={`text-2xl font-bold mt-1 ${tier.popular ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
                         {tier.name}
                       </h3>
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
-                    <div className="text-3xl font-black bg-gradient-to-r from-teal-400 to-indigo-400 bg-clip-text text-transparent">
+                  <div className="p-4 rounded-xl bg-slate-100/80 dark:bg-black/70 border border-slate-200/60 dark:border-white/10">
+                    <div className="text-3xl font-mono font-bold text-slate-900 dark:text-[#00FFDF]">
                       {tier.commission}
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -205,18 +218,18 @@ export default function PartnersPage() {
                     </div>
                   </div>
 
-                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  <p className={`text-xs leading-relaxed ${tier.popular ? 'text-slate-300' : 'text-slate-600 dark:text-slate-300'}`}>
                     {tier.description}
                   </p>
 
                   <div className="space-y-3 pt-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       Included Privileges:
                     </span>
                     <ul className="space-y-2.5">
                       {tier.perks.map((perk, pIdx) => (
-                        <li key={pIdx} className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300">
-                          <CheckCircle2 size={16} className="text-teal-500 flex-shrink-0 mt-0.5" />
+                        <li key={pIdx} className={`flex items-start gap-2.5 text-xs ${tier.popular ? 'text-slate-200' : 'text-slate-700 dark:text-slate-300'}`}>
+                          <CheckCircle2 size={15} className="text-[#00FFDF] flex-shrink-0 mt-0.5" />
                           <span>{perk}</span>
                         </li>
                       ))}
@@ -224,14 +237,14 @@ export default function PartnersPage() {
                   </div>
                 </div>
 
-                <div className="mt-8 pt-6 border-t border-slate-200/50 dark:border-slate-800/80">
+                <div className="mt-8 pt-6 border-t border-slate-200/50 dark:border-white/10">
                   <a
                     href="#apply-form"
                     onClick={() => setFormData(prev => ({ ...prev, tier: tier.name.toLowerCase().includes('bronze') ? 'bronze' : tier.name.toLowerCase().includes('silver') ? 'silver' : 'gold' }))}
-                    className={`w-full py-3 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${
+                    className={`w-full py-3 rounded-lg font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${
                       tier.popular
-                        ? 'bg-gradient-to-r from-teal-500 to-indigo-600 hover:from-teal-400 hover:to-indigo-500 text-white shadow-lg shadow-teal-500/20'
-                        : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200'
+                        ? 'bg-[#00FFDF] hover:bg-[#00E6C8] text-black shadow-[0_0_24px_rgba(0,255,223,0.18)]'
+                        : 'bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200'
                     }`}
                   >
                     {tier.cta}
@@ -245,13 +258,14 @@ export default function PartnersPage() {
 
         {/* Loyalty Program Highlights */}
         <section className="mx-auto max-w-7xl relative z-10 mb-20">
-          <div className="rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950/40 to-slate-900 border border-slate-800 p-8 sm:p-12 text-white shadow-2xl">
-            <div className="text-center max-w-2xl mx-auto mb-10">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 text-xs font-bold uppercase tracking-wider mb-2">
+          <div className="rounded-2xl bg-[#07090D] border border-white/10 p-8 sm:p-12 text-white shadow-2xl relative overflow-hidden">
+            <div className="absolute -right-24 -top-24 w-72 h-72 bg-[#7F27FF]/15 rounded-full blur-3xl pointer-events-none" />
+            <div className="text-center max-w-2xl mx-auto mb-10 relative z-10">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded bg-[#7F27FF]/20 border border-[#7F27FF]/40 text-[#C499FF] font-mono text-[11px] font-bold uppercase tracking-wider mb-2">
                 <Gift size={14} />
-                Client Loyalty Rewards
+                // Client Loyalty Rewards
               </div>
-              <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
+              <h2 className="text-2xl sm:text-4xl font-bold tracking-tight">
                 Every Dollar Invested Works for You
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 mt-2">
@@ -259,13 +273,13 @@ export default function PartnersPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 relative z-10">
               {loyaltyPerks.map((perk, i) => (
                 <div
                   key={i}
-                  className="bg-slate-800/50 border border-slate-700/60 rounded-2xl p-6 flex flex-col gap-3 backdrop-blur-md hover:border-teal-500/40 transition-colors"
+                  className="bg-black/70 border border-white/10 rounded-xl p-6 flex flex-col gap-3 hover:border-[#00FFDF]/40 transition-colors"
                 >
-                  <div className="h-10 w-10 rounded-xl bg-slate-900 flex items-center justify-center">
+                  <div className="h-10 w-10 rounded-lg bg-[#0A0C11] border border-white/10 flex items-center justify-center">
                     {perk.icon}
                   </div>
                   <h3 className="font-bold text-sm text-slate-100">
@@ -282,9 +296,9 @@ export default function PartnersPage() {
 
         {/* Application Form */}
         <section id="apply-form" className="mx-auto max-w-3xl relative z-10 scroll-mt-24">
-          <div className="bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 backdrop-blur-md rounded-3xl p-8 sm:p-12 shadow-xl">
+          <div className="studio-card rounded-2xl p-8 sm:p-12 shadow-xl">
             <div className="text-center mb-8">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-slate-50 tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
                 Apply for Partnership
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-2">
@@ -293,25 +307,30 @@ export default function PartnersPage() {
             </div>
 
             {submitted ? (
-              <div className="p-8 rounded-2xl bg-teal-500/10 border border-teal-500/30 text-center flex flex-col items-center gap-4">
-                <div className="h-16 w-16 rounded-full bg-teal-500/20 text-teal-500 flex items-center justify-center text-3xl font-bold">
-                  ✓
+              <div className="p-8 rounded-xl bg-[#00FFDF]/10 border border-[#00FFDF]/30 text-center flex flex-col items-center gap-4">
+                <div className="h-14 w-14 rounded-xl bg-[#00FFDF]/20 text-[#00FFDF] flex items-center justify-center">
+                  <CheckCircle2 size={28} />
                 </div>
-                <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                  Application Received!
+                <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                  Application Received
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-md leading-relaxed">
                   Thank you for applying to the Eternals Studio Partner Program. Our team will contact you via Discord ({formData.discord || 'provided handle'}) and email ({formData.email}) with your partner code and dashboard onboarding.
                 </p>
                 <button
                   onClick={() => setSubmitted(false)}
-                  className="mt-2 text-xs font-bold text-teal-600 dark:text-teal-400 hover:underline"
+                  className="mt-2 font-mono uppercase tracking-wider text-xs font-bold text-slate-800 dark:text-[#00FFDF] hover:underline"
                 >
                   Submit another application
                 </button>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-5">
+                {errorMsg && (
+                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs font-semibold text-red-500">
+                    {errorMsg}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
@@ -417,10 +436,10 @@ export default function PartnersPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-teal-500 to-indigo-600 hover:from-teal-400 hover:to-indigo-500 text-white font-bold text-sm shadow-lg shadow-teal-500/25 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="w-full py-3.5 rounded-lg bg-[#00FFDF] hover:bg-[#00E6C8] text-black font-mono uppercase tracking-[0.08em] font-bold text-xs shadow-[0_0_24px_rgba(0,255,223,0.18)] transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
                   {isSubmitting ? 'Submitting Application...' : 'Send Partnership Application'}
-                  <Send size={16} />
+                  <Send size={15} />
                 </button>
               </form>
             )}

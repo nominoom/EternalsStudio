@@ -40,12 +40,12 @@ import {
 } from 'lucide-react';
 
 const SITE_PAGES = [
-  { id: 'main', name: 'Home (Main)', path: '/', icon: '⚡' },
-  { id: 'services', name: 'Services', path: '/services', icon: '💻' },
-  { id: 'portfolio', name: 'Portfolio', path: '/portfolio', icon: '🏆' },
-  { id: 'store', name: 'Store', path: '/store', icon: '🛍️' },
-  { id: 'about', name: 'About & Team', path: '/about', icon: '👥' },
-  { id: 'contact', name: 'Contact & Inquiries', path: '/contact', icon: '📍' },
+  { id: 'main', name: 'Home (Main)', path: '/', icon: '01' },
+  { id: 'services', name: 'Services', path: '/services', icon: '02' },
+  { id: 'portfolio', name: 'Portfolio', path: '/portfolio', icon: '03' },
+  { id: 'store', name: 'Store', path: '/store', icon: '04' },
+  { id: 'about', name: 'About & Team', path: '/about', icon: '05' },
+  { id: 'contact', name: 'Contact & Inquiries', path: '/contact', icon: '06' },
 ];
 
 export default function SiteBuilderTab() {
@@ -324,7 +324,7 @@ export default function SiteBuilderTab() {
           }`}
         >
           <Sparkles size={14} />
-          <span>⚡ Visual Page Editor (Studio Mode)</span>
+          <span>Visual Page Editor (Studio Mode)</span>
         </button>
         <button
           onClick={() => setEditorMode('forms')}
@@ -335,7 +335,7 @@ export default function SiteBuilderTab() {
           }`}
         >
           <FileText size={14} />
-          <span>📋 Data Tables & Forms</span>
+          <span>Data Tables &amp; Forms</span>
         </button>
       </div>
 
@@ -447,24 +447,26 @@ export default function SiteBuilderTab() {
           {/* Sub-Tabs Bar */}
           <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
         {[
-          { id: 'team', label: '👥 Team Members', icon: Users },
-          { id: 'stats', label: '📊 Stats & Data', icon: BarChart3 },
-          { id: 'banners', label: '🖼️ Banners & Images', icon: ImageIcon },
-          { id: 'copy', label: '📝 Headlines & Text Copy', icon: FileText },
-          { id: 'sections', label: '👁️ Page Section Toggles', icon: Layers },
-          { id: 'contact', label: '📞 Contact & Social Channels', icon: MessageSquare },
+          { id: 'team', label: 'Team Members', icon: Users },
+          { id: 'stats', label: 'Stats & Data', icon: BarChart3 },
+          { id: 'banners', label: 'Banners & Images', icon: ImageIcon },
+          { id: 'copy', label: 'Headlines & Text Copy', icon: FileText },
+          { id: 'sections', label: 'Page Section Toggles', icon: Layers },
+          { id: 'contact', label: 'Contact & Social Channels', icon: MessageSquare },
         ].map((tab) => {
+          const Icon = tab.icon;
           const isActive = activeSubTab === tab.id;
           return (
             <button
               key={tab.id}
               onClick={() => setActiveSubTab(tab.id as any)}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border cursor-pointer ${isActive
-                  ? 'bg-teal-500/15 text-teal-400 border-teal-500/40 shadow-sm'
-                  : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-slate-200 hover:bg-slate-800/80'
+              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border cursor-pointer ${isActive
+                  ? 'bg-[#00FFDF]/15 text-[#00FFDF] border-[#00FFDF]/40 shadow-sm'
+                  : 'bg-[#0A0C11] text-slate-400 border-white/10 hover:text-slate-200 hover:bg-white/5'
                 }`}
             >
-              {tab.label}
+              <Icon size={13} />
+              <span>{tab.label}</span>
             </button>
           );
         })}
@@ -618,6 +620,7 @@ export default function SiteBuilderTab() {
                 src={siteContent.hero.bannerImageUrl || ''}
                 alt="Hero Feature Banner"
                 label="Hero Banner Image"
+                editable={true}
                 placeholderText="Upload or set a feature image for the homepage Hero"
                 onChange={(url) => updateSiteContent({ hero: { ...siteContent.hero, bannerImageUrl: url } })}
                 className="w-full h-40 object-cover rounded-xl border border-slate-800"
@@ -625,13 +628,40 @@ export default function SiteBuilderTab() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-bold text-indigo-400 uppercase tracking-wider block">About Page Header Image</label>
+              <label className="text-xs font-bold text-indigo-400 uppercase tracking-wider block">About Page Top Banner Image</label>
               <EditableImage
-                src={siteContent.branding.aboutHeaderImageUrl || ''}
+                src={siteContent.branding.aboutHeaderImageUrl || '/eternals-logo.jpg'}
                 alt="About Header Banner"
-                label="About Header Image"
-                placeholderText="Upload or set a header background image for About Us"
+                label="About Header Banner"
+                editable={true}
+                placeholderText="Upload or set a top banner image for About Us"
                 onChange={(url) => updateSiteContent({ branding: { ...siteContent.branding, aboutHeaderImageUrl: url } })}
+                className="w-full h-40 object-cover rounded-xl border border-slate-800"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-cyan-400 uppercase tracking-wider block">Services Page Eternals Banner</label>
+              <EditableImage
+                src={siteContent.branding.servicesBannerImageUrl || '/eternals-logo.jpg'}
+                alt="Services Page Banner"
+                label="Services Banner"
+                editable={true}
+                placeholderText="Upload or set the Eternals Studio banner for the Services page"
+                onChange={(url) => updateSiteContent({ branding: { ...siteContent.branding, servicesBannerImageUrl: url } })}
+                className="w-full h-40 object-cover rounded-xl border border-slate-800"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-emerald-400 uppercase tracking-wider block">Portfolio Bottom CTA Banner</label>
+              <EditableImage
+                src={siteContent.branding.portfolioBannerImageUrl || '/eternals-logo.jpg'}
+                alt="Portfolio Bottom Banner"
+                label="Portfolio Bottom Banner"
+                editable={true}
+                placeholderText="Upload or set the bottom banner for the Portfolio page"
+                onChange={(url) => updateSiteContent({ branding: { ...siteContent.branding, portfolioBannerImageUrl: url } })}
                 className="w-full h-40 object-cover rounded-xl border border-slate-800"
               />
             </div>
@@ -851,11 +881,21 @@ export default function SiteBuilderTab() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-semibold text-slate-400 block mb-1">Support Email</label>
+              <label className="text-xs font-semibold text-slate-400 block mb-1">Customer Support Email</label>
               <input
                 type="email"
-                value={siteContent.contactPage.email}
-                onChange={(e) => updateSiteContent({ contactPage: { ...siteContent.contactPage, email: e.target.value } })}
+                value={siteContent.contactPage.supportEmail || 'Support@eternals.studio'}
+                onChange={(e) => updateSiteContent({ contactPage: { ...siteContent.contactPage, supportEmail: e.target.value } })}
+                className="w-full px-3.5 py-2.5 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-400 block mb-1">Business, Quotes &amp; Partnerships Email</label>
+              <input
+                type="email"
+                value={siteContent.contactPage.businessEmail || siteContent.contactPage.email}
+                onChange={(e) => updateSiteContent({ contactPage: { ...siteContent.contactPage, businessEmail: e.target.value, email: e.target.value } })}
                 className="w-full px-3.5 py-2.5 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white"
               />
             </div>
@@ -876,6 +916,16 @@ export default function SiteBuilderTab() {
                 type="text"
                 value={siteContent.contactPage.discordUrl}
                 onChange={(e) => updateSiteContent({ contactPage: { ...siteContent.contactPage, discordUrl: e.target.value } })}
+                className="w-full px-3.5 py-2.5 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-400 block mb-1">X (Twitter) Official Page URL</label>
+              <input
+                type="text"
+                value={siteContent.footer.twitterUrl || 'https://x.com/EternalsVisual'}
+                onChange={(e) => updateSiteContent({ footer: { ...siteContent.footer, twitterUrl: e.target.value } })}
                 className="w-full px-3.5 py-2.5 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
               />
             </div>
@@ -950,6 +1000,7 @@ export default function SiteBuilderTab() {
                   src={teamForm.avatarUrl}
                   alt={teamForm.name || 'Member Avatar'}
                   label="Team Member Avatar Logo"
+                  editable={true}
                   placeholderText="Upload or set a photo/logo URL for this team member"
                   onChange={(url) => setTeamForm({ ...teamForm, avatarUrl: url })}
                   className="w-20 h-20 rounded-full object-cover border-2 border-teal-500/50 shadow-md"
@@ -1091,6 +1142,7 @@ export default function SiteBuilderTab() {
                   src={bannerForm.imageUrl}
                   alt={bannerForm.title}
                   label="Promo Banner Image"
+                  editable={true}
                   placeholderText="Upload or set a web URL for the promo banner"
                   onChange={(url) => setBannerForm({ ...bannerForm, imageUrl: url })}
                   className="w-full h-32 object-cover rounded-xl border border-slate-800"

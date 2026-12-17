@@ -71,7 +71,7 @@ export default function SectionInspector({
 
   const meta = SECTION_METADATA[sectionId] || {
     label: sectionId.replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
-    icon: '📦',
+    icon: 'BK',
     desc: 'Configure appearance and content for this section.'
   };
 

@@ -55,25 +55,25 @@ interface EditorSidebarProps {
 }
 
 export const SECTION_METADATA: Record<string, { label: string; icon: string; desc: string }> = {
-  announcement: { label: 'Announcement Bar', icon: '📢', desc: 'Top flash sale promo message' },
-  hero: { label: 'Hero Header', icon: '⚡', desc: 'Main headline, badge, CTA buttons & showcase' },
-  banners: { label: 'Promo Banners', icon: '🎨', desc: 'Featured motion graphics & asset promo cards' },
-  stats: { label: 'Stats & Metrics', icon: '📊', desc: 'Key studio milestones and counter' },
-  services: { label: 'Services Showcase', icon: '💻', desc: 'Interactive capabilities & solutions grid' },
-  reviews: { label: 'Client Reviews', icon: '⭐', desc: 'Verified client reviews and testimonials' },
-  cta: { label: 'Call To Action Banner', icon: '🚀', desc: 'Lead capture banner with project button' },
-  header: { label: 'Page Header', icon: '✨', desc: 'Primary title and subtitle introducing page' },
-  process: { label: 'Process Timeline', icon: '🔄', desc: '5-step workflow from discovery to launch' },
-  industries: { label: 'Target Industries', icon: '🏢', desc: 'Esports, SaaS, corporate client focus' },
-  projects: { label: 'Featured Projects', icon: '🏆', desc: 'Interactive project gallery showcase' },
-  catalog: { label: 'Store Catalog Grid', icon: '🛍️', desc: '3D models, graphics packs & filters' },
-  story: { label: 'Our Story & Mission', icon: '📖', desc: 'Studio origin and client commitment' },
-  vision: { label: 'Core Vision', icon: '🎯', desc: 'Long term strategic vision statement' },
-  team: { label: 'Team Roster Grid', icon: '👥', desc: 'Founders, 3D modelers & designers' },
-  expertise: { label: 'Core Capabilities', icon: '💎', desc: 'Technical & design disciplines' },
-  info: { label: 'Direct Studio Info', icon: '📍', desc: 'Email, phone, location and response SLA' },
-  form: { label: 'Project Inquiry Form', icon: '✉️', desc: 'Interactive quote & message submission' },
-  discord: { label: 'Discord Community', icon: '💬', desc: 'Live chat & customer support banner' }
+  announcement: { label: 'Announcement Bar', icon: '01', desc: 'Top flash sale promo message' },
+  hero: { label: 'Hero Header', icon: '02', desc: 'Main headline, badge, CTA buttons & showcase' },
+  banners: { label: 'Promo Banners', icon: '03', desc: 'Featured motion graphics & asset promo cards' },
+  stats: { label: 'Stats & Metrics', icon: '04', desc: 'Key studio milestones and counter' },
+  services: { label: 'Services Showcase', icon: '05', desc: 'Interactive capabilities & solutions grid' },
+  reviews: { label: 'Client Reviews', icon: '06', desc: 'Verified client reviews and testimonials' },
+  cta: { label: 'Call To Action Banner', icon: '07', desc: 'Lead capture banner with project button' },
+  header: { label: 'Page Header', icon: '08', desc: 'Primary title and subtitle introducing page' },
+  process: { label: 'Process Timeline', icon: '09', desc: '5-step workflow from discovery to launch' },
+  industries: { label: 'Target Industries', icon: '10', desc: 'Esports, SaaS, corporate client focus' },
+  projects: { label: 'Featured Projects', icon: '11', desc: 'Interactive project gallery showcase' },
+  catalog: { label: 'Store Catalog Grid', icon: '12', desc: '3D models, graphics packs & filters' },
+  story: { label: 'Our Story & Mission', icon: '13', desc: 'Studio origin and client commitment' },
+  vision: { label: 'Core Vision', icon: '14', desc: 'Long term strategic vision statement' },
+  team: { label: 'Team Roster Grid', icon: '15', desc: 'Founders, 3D modelers & designers' },
+  expertise: { label: 'Core Capabilities', icon: '16', desc: 'Technical & design disciplines' },
+  info: { label: 'Direct Studio Info', icon: '17', desc: 'Email, phone, location and response SLA' },
+  form: { label: 'Project Inquiry Form', icon: '18', desc: 'Interactive quote & message submission' },
+  discord: { label: 'Discord Community', icon: '19', desc: 'Live chat & customer support banner' }
 };
 
 export default function EditorSidebar({
@@ -112,7 +112,7 @@ export default function EditorSidebar({
     if (custom) {
       return {
         label: custom.title || 'Custom Section',
-        icon: '🧩',
+        icon: 'CS',
         desc: custom.subtitle || 'User-added custom block'
       };
     }
@@ -120,7 +120,7 @@ export default function EditorSidebar({
     const cleanName = secId.replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
     return {
       label: cleanName,
-      icon: '📦',
+      icon: 'BK',
       desc: 'Page section block'
     };
   };

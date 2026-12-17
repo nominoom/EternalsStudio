@@ -178,7 +178,7 @@ class Bubble {
     ctx.fill();
 
     // Colored outline
-    ctx.strokeStyle = `rgba(${this.color.r}, ${this.color.g}, ${this.color.b}, ${isDark ? '0.35' : '0.25'})`;
+    ctx.strokeStyle = `rgba(${this.color.r}, ${this.color.g}, ${this.color.b}, ${isDark ? '0.2' : '0.14'})`;
     ctx.lineWidth = 1;
     ctx.stroke();
   }
@@ -200,24 +200,24 @@ export default function BubbleBackground() {
     let animationFrameId: number;
     let bubbles: Bubble[] = [];
     
-    // Performance configurations based on screen size (Mobile optimization)
+    // Subtle studio particle density (refined, non-distracting backdrop)
     const isMobile = window.innerWidth < 768;
-    const density = isMobile ? 0.35 : 0.75;
-    const connectionDistance = isMobile ? 100 : 150;
-    const speedMultiplier = 1;
-    const minSize = 3;
-    const maxSize = 8;
-    const connectionLineWidth = 1;
+    const density = isMobile ? 0.16 : 0.32;
+    const connectionDistance = isMobile ? 85 : 125;
+    const speedMultiplier = 0.65;
+    const minSize = 1.5;
+    const maxSize = 3.8;
+    const connectionLineWidth = 0.75;
 
-    // Dark & Light Mode Color Palettes
+    // Eternalsgg signature cyber-mint (#00FFDF) & electric violet (#7F27FF) palette
     const darkColors: ColorRGB[] = [
-      { r: 64, g: 224, b: 208 },  // Teal
-      { r: 138, g: 127, b: 214 }  // Purple
+      { r: 0, g: 255, b: 223 },    // #00FFDF
+      { r: 127, g: 39, b: 255 }    // #7F27FF
     ];
 
     const lightColors: ColorRGB[] = [
-      { r: 13, g: 148, b: 136 },  // Teal-600
-      { r: 79, g: 70, b: 229 }    // Indigo-600
+      { r: 0, g: 185, b: 162 },
+      { r: 127, g: 39, b: 255 }
     ];
 
     const resizeCanvas = () => {
@@ -348,7 +348,7 @@ export default function BubbleBackground() {
 
           if (distSq < connectionRadiusSquared) {
             const dist = Math.sqrt(distSq);
-            const opacity = (1 - dist / connectionDistance) * (isDark ? 0.25 : 0.18);
+            const opacity = (1 - dist / connectionDistance) * (isDark ? 0.12 : 0.08);
 
             const avgR = (bubble.color.r + other.color.r) >> 1;
             const avgG = (bubble.color.g + other.color.g) >> 1;

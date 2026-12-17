@@ -4,9 +4,10 @@ import Stripe from 'stripe';
 import { Resend } from 'resend';
 import { supabaseAdmin } from '@/lib/supabase';
 import { logEvent } from '@/lib/logger';
+import { getStudioStore, updateStudioStore } from '@/lib/studioStore';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_placeholder_key', {
-  apiVersion: '2026-06-24.dahlia',
+  apiVersion: '2026-08-26.dahlia',
 });
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_placeholder_key');
@@ -38,13 +39,14 @@ export async function POST(req: Request): Promise<Response> {
       if (fetchError || !data) throw fetchError || new Error('Request not found');
       request = data;
     } catch (e: any) {
-      console.warn('[Supabase Bypass] Failed to fetch request detail, preparing mock detail:', e.message);
-      request = {
+      const store = await getStudioStore();
+      const foundFallback = store.fallbackRequests.find((r) => r.id === requestId);
+      request = foundFallback || {
         id: requestId,
-        client_name: 'Mock Client',
+        client_name: 'Client',
         client_email: user.emailAddresses?.[0]?.emailAddress || 'client@example.com',
-        subject: 'Mock Project Spec',
-        description: 'Mock project description scope detail.',
+        subject: 'Custom Project Spec',
+        description: 'Custom project scope specification.',
       };
     }
 
@@ -106,6 +108,15 @@ export async function POST(req: Request): Promise<Response> {
         status: 'awaiting_payment',
       };
     }
+
+    await updateStudioStore((curr) => ({
+      ...curr,
+      fallbackRequests: curr.fallbackRequests.map((r) =>
+        r.id === requestId
+          ? { ...r, invoice_url: sessionUrl, invoice_amount: amount, status: 'awaiting_payment' }
+          : r
+      ),
+    }));
 
     // 7. Send Invoice Email notification via Resend
     try {
