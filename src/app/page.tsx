@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import EditableText from '../components/EditableText';
-import EditableImage from '../components/EditableImage';
+import HeroSection from '../components/HeroSection';
 import ReviewModal from '../components/ReviewModal';
 import { useSiteContent } from '../context/SiteContentContext';
 import {
@@ -93,127 +93,7 @@ export default function Home() {
 
       <main className="flex-1 relative overflow-hidden bg-transparent text-slate-900 dark:text-slate-100">
         {/* Hero Section */}
-        {siteContent.hero.showHero && (
-          <section className="relative mx-auto max-w-7xl px-6 sm:px-8 pt-16 pb-16 md:pt-24 md:pb-20">
-            <div className="hero-glow" aria-hidden="true" />
-            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-              <div className="lg:col-span-7 flex flex-col items-start gap-6">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded text-[11px] font-mono uppercase tracking-[0.18em] font-semibold bg-slate-100 dark:bg-[#0A0C11]/90 text-slate-800 dark:text-[#00FFDF] border border-slate-200/80 dark:border-[#00FFDF]/30 glow-primary">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#00FFDF] shadow-[0_0_8px_#00FFDF] animate-pulse" />
-                  <EditableText
-                    value={siteContent.hero.badgeText}
-                    label="Hero Eyebrow"
-                    onChange={(val) =>
-                      updateSiteContent({ hero: { ...siteContent.hero, badgeText: val } })
-                    }
-                  />
-                </div>
-
-                <h1 className="text-4xl sm:text-6xl font-bold tracking-tight leading-[1.06] text-slate-950 dark:text-white uppercase">
-                  <EditableText
-                    value={siteContent.hero.titleLine1}
-                    label="Hero Title Line 1"
-                    onChange={(val) =>
-                      updateSiteContent({ hero: { ...siteContent.hero, titleLine1: val } })
-                    }
-                  />{' '}
-                  <span className="font-dot-matrix text-slate-900 dark:text-[#00FFDF] dark:glow-text-primary block sm:inline">
-                    <EditableText
-                      value={siteContent.hero.titleHighlight}
-                      label="Hero Highlight"
-                      onChange={(val) =>
-                        updateSiteContent({ hero: { ...siteContent.hero, titleHighlight: val } })
-                      }
-                    />
-                  </span>
-                </h1>
-
-                <p className="text-base sm:text-lg text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
-                  <EditableText
-                    value={siteContent.hero.description}
-                    label="Hero Description"
-                    multiline
-                    onChange={(val) =>
-                      updateSiteContent({ hero: { ...siteContent.hero, description: val } })
-                    }
-                  />
-                </p>
-
-                <div className="flex flex-wrap items-center gap-3.5 pt-2">
-                  <Link
-                    href={siteContent.hero.primaryCtaLink || '/contact'}
-                    className="inline-flex items-center gap-2 rounded-lg bg-slate-950 dark:bg-[#00FFDF] hover:bg-slate-800 dark:hover:bg-[#00E6C8] text-white dark:text-black font-bold font-mono uppercase tracking-[0.08em] text-xs px-6 py-3.5 shadow-[0_0_24px_rgba(0,255,223,0.18)] transition-all active:scale-95"
-                  >
-                    <EditableText
-                      value={siteContent.hero.primaryCtaText}
-                      label="Primary CTA"
-                      onChange={(val) =>
-                        updateSiteContent({ hero: { ...siteContent.hero, primaryCtaText: val } })
-                      }
-                    />
-                    <ArrowRight size={15} />
-                  </Link>
-                  <Link
-                    href={siteContent.hero.secondaryCtaLink || '/portfolio'}
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0A0C11] hover:border-slate-300 dark:hover:border-[#00FFDF]/40 font-semibold font-mono uppercase tracking-[0.08em] text-xs px-6 py-3.5 transition-all text-slate-800 dark:text-slate-200"
-                  >
-                    <EditableText
-                      value={siteContent.hero.secondaryCtaText}
-                      label="Secondary CTA"
-                      onChange={(val) =>
-                        updateSiteContent({ hero: { ...siteContent.hero, secondaryCtaText: val } })
-                      }
-                    />
-                  </Link>
-                  <Link
-                    href="/store"
-                    className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-[0.12em] font-semibold text-slate-600 dark:text-slate-400 hover:text-[#00FFDF] px-3 py-2 transition-colors"
-                  >
-                    <span>Browse Store</span>
-                    <span>&rarr;</span>
-                  </Link>
-                </div>
-              </div>
-
-              {/* Right Studio Feature Card */}
-              <div className="lg:col-span-5">
-                <div className="relative kernel-hud-card rounded-2xl overflow-hidden p-2.5 bg-[#07090D] border-white/15 glow-primary">
-                  {/* Tactical HUD corner ticks */}
-                  <span className="pointer-events-none absolute top-2 left-2 h-3 w-3 border-t-2 border-l-2 border-[#00FFDF]/70 z-20" />
-                  <span className="pointer-events-none absolute top-2 right-2 h-3 w-3 border-t-2 border-r-2 border-[#00FFDF]/70 z-20" />
-                  <span className="pointer-events-none absolute bottom-2 left-2 h-3 w-3 border-b-2 border-l-2 border-[#7F27FF]/70 z-20" />
-                  <span className="pointer-events-none absolute bottom-2 right-2 h-3 w-3 border-b-2 border-r-2 border-[#7F27FF]/70 z-20" />
-                  <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-black">
-                    <EditableImage
-                      src={siteContent.hero.bannerImageUrl || '/eternals-logo.jpg'}
-                      alt="Eternals Studio Showcase"
-                      label="Hero Feature Visual"
-                      onChange={(url) =>
-                        updateSiteContent({ hero: { ...siteContent.hero, bannerImageUrl: url } })
-                      }
-                      className="w-full h-full object-cover"
-                      containerClassName="h-full"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent pointer-events-none" />
-                    <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-4 pointer-events-none">
-                      <div>
-                        <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#00FFDF]">
-                          ETERNALS // STUDIO
-                        </span>
-                        <p className="text-sm font-bold text-white mt-0.5">
-                          Direct-to-Client Creative &amp; Code
-                        </p>
-                      </div>
-                      <span className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded bg-black/70 backdrop-blur-md text-[#00FFDF] border border-[#00FFDF]/30">
-                        24-48H SLA
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
+        <HeroSection />
 
         {/* Cyber-Tactical Marquee Ticker Strip (eternalsgg.com signature) */}
         <section className="relative z-10 border-t border-slate-200/70 dark:border-white/10 bg-slate-100/80 dark:bg-[#050608]/95 overflow-hidden py-3">

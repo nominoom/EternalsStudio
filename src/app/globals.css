@@ -179,6 +179,26 @@ h1, h2, h3, h4 {
   animation-play-state: paused;
 }
 
+/* Subtle ambient float for 3D hero emblem */
+@keyframes heroEmblemFloat {
+  0%, 100% {
+    margin-top: 0px;
+  }
+  50% {
+    margin-top: -12px;
+  }
+}
+
+.hero-emblem-float {
+  animation: heroEmblemFloat 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-emblem-float {
+    animation: none;
+  }
+}
+
 /* Clean custom scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
