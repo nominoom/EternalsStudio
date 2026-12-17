@@ -169,22 +169,18 @@ export default function TawkWidget() {
     <>
       {/* Floating Launcher Button when collapsed */}
       <div
-        className={`fixed bottom-6 right-6 z-[99998] transition-all duration-300 ${
-          isOpen ? 'opacity-0 scale-75 pointer-events-none' : 'opacity-100 scale-100 pointer-events-auto'
+        className={`fixed bottom-5 right-5 z-[99998] transition-all duration-200 ${
+          isOpen ? 'opacity-0 scale-90 pointer-events-none' : 'opacity-100 scale-100 pointer-events-auto'
         }`}
       >
         <button
           onClick={handleOpenChat}
-          className="group flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-xl shadow-slate-950/30 transition-all duration-200 hover:-translate-y-0.5 active:scale-95 cursor-pointer border border-slate-700/80"
+          className="group flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-[#171819] hover:bg-[#222426] text-[#F5F5F7] font-medium text-[13px] shadow-md transition-all duration-200 active:scale-95 cursor-pointer border border-white/[0.1]"
           aria-label="Open Customer Support Chat"
           title="Chat with Eternals Studio Support"
         >
-          <div className="relative h-6 w-6 rounded-full overflow-hidden border border-teal-500/50 flex-shrink-0">
-            <img src="/eternals-logo.jpg" alt="Support" className="w-full h-full object-cover" />
-            <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-400 ring-1 ring-slate-900" />
-          </div>
-          <span className="hidden sm:inline tracking-tight font-semibold">Live Support</span>
-          <MessageSquare size={13} className="text-teal-400 sm:hidden" />
+          <MessageSquare size={14} className="text-[#00E5C3]" />
+          <span className="hidden sm:inline">Support</span>
         </button>
       </div>
 

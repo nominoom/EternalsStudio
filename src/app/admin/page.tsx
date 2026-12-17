@@ -47,6 +47,10 @@ import {
   ExternalLink,
   Award,
   Link2,
+  Menu,
+  X,
+  RefreshCw,
+  ArrowUpRight,
 } from 'lucide-react';
 
 interface Order {
@@ -132,6 +136,8 @@ export default function AdminDashboard() {
   const [timesheetLogs, setTimesheetLogs] = useState<any[]>([]);
 
   const [loading, setLoading] = useState<boolean>(true);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
   const [requestsView, setRequestsView] = useState<'active' | 'deleted'>('active');
   const [quoteAmounts, setQuoteAmounts] = useState<Record<string, string>>({});
 
@@ -409,18 +415,116 @@ export default function AdminDashboard() {
     return matchesSearch && matchesCat && matchesStat;
   });
 
-  const tabs: Array<{ id: AdminTab; label: string; icon: any; badge?: number }> = [
-    { id: 'requests', label: 'Project Requests', icon: Briefcase, badge: requests.filter((r) => r.status === 'pending').length },
-    { id: 'products', label: 'Store & Discounts', icon: ShoppingBag, badge: products.length },
-    { id: 'portfolio', label: 'Portfolio', icon: Layers, badge: portfolioItems.length },
-    { id: 'accounting', label: 'Accounting & QuickBooks', icon: Calculator },
-    { id: 'timesheets', label: 'Team Timesheets', icon: Clock, badge: onlineSessions.length },
-    { id: 'messages', label: 'Inquiries & Partners', icon: Mail, badge: unreadMessages + partnerApps.filter((a) => a.status === 'pending').length },
-    { id: 'reviews', label: 'Reviews', icon: Star, badge: reviews.length },
-    { id: 'orders', label: 'Orders', icon: ListOrdered, badge: orders.length },
-    { id: 'logs', label: 'Logs & Deploy', icon: Activity },
-    { id: 'site-builder', label: 'Visual Builder', icon: Sparkles },
+  const sidebarGroups: Array<{
+    label: string;
+    items: Array<{
+      id: AdminTab;
+      label: string;
+      description: string;
+      icon: React.ComponentType<{ size?: number; className?: string }>;
+      badge?: number;
+      live?: boolean;
+    }>;
+  }> = [
+    {
+      label: 'Operations',
+      items: [
+        {
+          id: 'requests',
+          label: 'Project Requests',
+          description: 'Review incoming briefs, send Stripe quotes, and manage statuses.',
+          icon: Briefcase,
+          badge: requests.filter((r) => r.status === 'pending').length,
+        },
+        {
+          id: 'messages',
+          label: 'Inquiries & Partners',
+          description: 'Respond to client messages and review partnership applications.',
+          icon: Mail,
+          badge: unreadMessages + partnerApps.filter((a) => a.status === 'pending').length,
+        },
+        {
+          id: 'orders',
+          label: 'Orders',
+          description: 'Track completed digital store purchases and fulfillment.',
+          icon: ListOrdered,
+          badge: orders.length,
+        },
+      ],
+    },
+    {
+      label: 'Catalog & Content',
+      items: [
+        {
+          id: 'products',
+          label: 'Store & Discounts',
+          description: 'Manage store products, 1-of-1 drops, and promotional codes.',
+          icon: ShoppingBag,
+          badge: products.length,
+        },
+        {
+          id: 'portfolio',
+          label: 'Portfolio',
+          description: 'Curate case studies, project media, and showcase order.',
+          icon: Layers,
+          badge: portfolioItems.length,
+        },
+        {
+          id: 'reviews',
+          label: 'Reviews',
+          description: 'Moderate client testimonials displayed on the studio site.',
+          icon: Star,
+          badge: reviews.length,
+        },
+        {
+          id: 'site-builder',
+          label: 'Visual Builder',
+          description: 'Edit homepage sections, team roster, and site copy.',
+          icon: Sparkles,
+        },
+      ],
+    },
+    {
+      label: 'Finance & Team',
+      items: [
+        {
+          id: 'accounting',
+          label: 'Accounting',
+          description: 'Track revenue, expenses, payouts, and QuickBooks sync.',
+          icon: Calculator,
+        },
+        {
+          id: 'timesheets',
+          label: 'Team Timesheets',
+          description: 'Monitor active studio sessions and logged team hours.',
+          icon: Clock,
+          badge: onlineSessions.length,
+          live: onlineSessions.length > 0,
+        },
+      ],
+    },
+    {
+      label: 'System',
+      items: [
+        {
+          id: 'logs',
+          label: 'Logs & Deploy',
+          description: 'Inspect webhook events, audit logs, and deployment status.',
+          icon: Activity,
+        },
+      ],
+    },
   ];
+
+  const activeNavMeta =
+    sidebarGroups.flatMap((g) => g.items).find((item) => item.id === activeTab) ||
+    sidebarGroups[0].items[0];
+
+  const handleManualRefresh = async () => {
+    setRefreshing(true);
+    await fetchAllAdminData();
+    setRefreshing(false);
+  };
 
   // Aggregate weekly hours by team member for Timesheets tab
   const memberHoursMap = new Map<string, { name: string; email: string; seconds: number; sessions: number }>();
@@ -440,128 +544,244 @@ export default function AdminDashboard() {
     <>
       <Navbar />
 
-      <main className="flex-1 bg-transparent text-slate-900 dark:text-slate-50 py-10 px-6 sm:px-8">
-        <div className="mx-auto max-w-7xl flex flex-col gap-7">
-          {/* Top Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="h-11 w-11 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shrink-0">
-                <img src="/eternals-logo.jpg" alt="Eternals Studio" className="w-full h-full object-cover" />
+      <div className="flex-1 flex min-h-[calc(100vh-4rem)] bg-[#FAFAFB] dark:bg-[#08090A] text-[#111214] dark:text-[#F5F5F7]">
+        {/* Mobile Sidebar Backdrop */}
+        {sidebarOpen && (
+          <div
+            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden"
+            aria-hidden="true"
+          />
+        )}
+
+        {/* Discord-style Left Sidebar Rail */}
+        <aside
+          className={`fixed lg:sticky top-16 left-0 z-40 h-[calc(100vh-4rem)] w-64 shrink-0 flex flex-col border-r border-black/[0.08] dark:border-white/[0.08] bg-[#F2F3F5] dark:bg-[#0E0F11] transition-transform duration-200 ${
+            sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          }`}
+        >
+          {/* Workspace Identity Header */}
+          <div className="px-4 py-4 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-8 w-8 rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.1] shrink-0">
+                <img
+                  src="/eternals-logo.jpg"
+                  alt="Eternals Studio"
+                  className="w-full h-full object-cover"
+                />
               </div>
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Admin Command Center</h1>
-                <p className="font-mono text-[11px] text-teal-600 dark:text-teal-400 uppercase tracking-wider">
-                  Eternals Studio Operations &bull; Full Access
+              <div className="min-w-0">
+                <div className="font-display font-semibold text-[14px] leading-tight truncate">
+                  Eternals Studio
+                </div>
+                <div className="text-[11px] text-[#52555E] dark:text-[#A1A1A6] truncate">
+                  Admin Console
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              className="lg:hidden p-1.5 rounded-md text-[#52555E] dark:text-[#A1A1A6] hover:text-[#111214] dark:hover:text-white cursor-pointer"
+              aria-label="Close sidebar"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          {/* Scrollable Categorized Navigation */}
+          <nav aria-label="Admin sections" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+            {sidebarGroups.map((group) => (
+              <div key={group.label} className="space-y-1">
+                <div className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#52555E] dark:text-[#7E8087]">
+                  {group.label}
+                </div>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(item.id);
+                        setSidebarOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
+                        isActive
+                          ? 'bg-black/[0.07] dark:bg-white/[0.09] text-[#111214] dark:text-[#F5F5F7]'
+                          : 'text-[#52555E] dark:text-[#A1A1A6] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] hover:text-[#111214] dark:hover:text-[#F5F5F7]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          size={15}
+                          className={
+                            isActive
+                              ? 'text-[#00B89C] dark:text-[#00E5C3] shrink-0'
+                              : 'text-[#52555E] dark:text-[#7E8087] shrink-0'
+                          }
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-mono shrink-0 ${
+                            item.live
+                              ? 'bg-[#00E5C3]/15 text-[#00B89C] dark:text-[#00E5C3]'
+                              : isActive
+                                ? 'bg-black/[0.08] dark:bg-white/[0.12] text-[#111214] dark:text-[#F5F5F7]'
+                                : 'bg-black/[0.05] dark:bg-white/[0.06] text-[#52555E] dark:text-[#A1A1A6]'
+                          }`}
+                        >
+                          {item.live && <span className="h-1.5 w-1.5 rounded-full bg-[#00E5C3]" />}
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+
+          {/* Bottom Shortcuts & Signed-in User Bar */}
+          <div className="border-t border-black/[0.07] dark:border-white/[0.07] p-3 space-y-2 bg-[#EAECEF]/60 dark:bg-[#0B0C0E]">
+            <div className="grid grid-cols-2 gap-1.5">
+              <Link
+                href="/admin/editor"
+                className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#00E5C3] hover:bg-[#19EFD0] text-[#08090A] font-medium text-[12px] transition-colors"
+              >
+                <Sparkles size={12} />
+                <span>Page Editor</span>
+              </Link>
+              <Link
+                href="/team"
+                className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md border border-black/[0.09] dark:border-white/[0.1] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] text-[12px] font-medium transition-colors"
+              >
+                <span>Team Portal</span>
+                <ArrowUpRight size={12} />
+              </Link>
+            </div>
+
+            <div className="flex items-center gap-2.5 px-1.5 pt-1">
+              <div className="h-7 w-7 rounded-full overflow-hidden bg-[#171819] border border-black/[0.08] dark:border-white/[0.12] flex items-center justify-center text-[11px] font-semibold text-[#F5F5F7] shrink-0">
+                {user?.imageUrl ? (
+                  <img
+                    src={user.imageUrl}
+                    alt={user.fullName || 'Admin'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  (user?.firstName || 'A').charAt(0).toUpperCase()
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[12px] font-medium leading-tight truncate">
+                  {user?.fullName || user?.username || 'Administrator'}
+                </div>
+                <div className="text-[11px] text-[#52555E] dark:text-[#7E8087] truncate">
+                  Administrator
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        {/* Right Workspace Content Area */}
+        <main className="flex-1 min-w-0">
+          {/* Top Section Header Bar */}
+          <div className="sticky top-16 z-30 border-b border-black/[0.08] dark:border-white/[0.08] bg-[#FAFAFB]/90 dark:bg-[#08090A]/90 backdrop-blur-md px-6 sm:px-8 lg:px-10 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg border border-black/[0.1] dark:border-white/[0.1] text-[#111214] dark:text-[#F5F5F7] cursor-pointer shrink-0"
+                aria-label="Open admin navigation"
+              >
+                <Menu size={17} />
+              </button>
+              <div className="min-w-0">
+                <h1 className="font-display text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] truncate">
+                  {activeNavMeta.label}
+                </h1>
+                <p className="text-[13px] text-[#52555E] dark:text-[#A1A1A6] truncate">
+                  {activeNavMeta.description}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Link
-                href="/admin/editor"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs px-4 py-2.5 shadow-sm transition-all"
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleManualRefresh}
+                disabled={refreshing}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-black/[0.1] dark:border-white/[0.1] hover:border-black/[0.22] dark:hover:border-white/[0.22] text-[13px] font-medium text-[#52555E] dark:text-[#A1A1A6] hover:text-[#111214] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer disabled:opacity-50"
+                title="Refresh admin data"
               >
-                <Sparkles size={14} />
-                <span>Fullscreen Page Editor</span>
-              </Link>
-              <Link
-                href="/team"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-teal-500/40 font-semibold text-xs px-4 py-2.5 transition-all"
-              >
-                <span>Team Portal</span>
-                <ChevronRight size={13} />
-              </Link>
+                <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
+                <span className="hidden sm:inline">Refresh</span>
+              </button>
             </div>
           </div>
 
-          {/* Executive KPI Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-            <div className="studio-card rounded-2xl p-5 flex items-center gap-3.5">
-              <div className="h-10 w-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0">
-                <DollarSign size={18} />
+          <div className="px-6 sm:px-8 lg:px-10 py-7 max-w-[1280px] space-y-7">
+            {/* Compact Executive KPI Row */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+              <div className="rounded-[10px] border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#111214] px-4 py-3.5">
+                <span className="text-[12px] text-[#52555E] dark:text-[#A1A1A6] block">
+                  Gross Revenue
+                </span>
+                <span className="mt-1 block font-mono text-[19px] font-semibold text-[#111214] dark:text-[#F5F5F7]">
+                  ${Number(totalRevenue).toFixed(2)}
+                </span>
               </div>
-              <div>
-                <span className="font-mono text-[10px] text-slate-400 uppercase block">Gross Revenue</span>
-                <span className="text-xl font-bold font-mono">${Number(totalRevenue).toFixed(2)}</span>
+
+              <div className="rounded-[10px] border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#111214] px-4 py-3.5">
+                <span className="text-[12px] text-[#52555E] dark:text-[#A1A1A6] block">
+                  Active Requests
+                </span>
+                <span className="mt-1 block font-mono text-[19px] font-semibold text-[#111214] dark:text-[#F5F5F7]">
+                  {requests.length}
+                </span>
+              </div>
+
+              <div className="rounded-[10px] border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#111214] px-4 py-3.5">
+                <span className="text-[12px] text-[#52555E] dark:text-[#A1A1A6] block">
+                  Store Items
+                </span>
+                <span className="mt-1 block font-mono text-[19px] font-semibold text-[#111214] dark:text-[#F5F5F7]">
+                  {products.length}
+                </span>
+              </div>
+
+              <div className="rounded-[10px] border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#111214] px-4 py-3.5">
+                <span className="text-[12px] text-[#52555E] dark:text-[#A1A1A6] block">
+                  Unread Inbox
+                </span>
+                <span className="mt-1 block font-mono text-[19px] font-semibold text-[#111214] dark:text-[#F5F5F7]">
+                  {unreadMessages}
+                </span>
+              </div>
+
+              <div className="rounded-[10px] border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#111214] px-4 py-3.5 col-span-2 sm:col-span-1">
+                <span className="text-[12px] text-[#52555E] dark:text-[#A1A1A6] flex items-center gap-1.5">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      onlineSessions.length > 0 ? 'bg-[#00E5C3]' : 'bg-[#7E8087]'
+                    }`}
+                  />
+                  Team Online
+                </span>
+                <span className="mt-1 block font-mono text-[19px] font-semibold text-[#111214] dark:text-[#F5F5F7]">
+                  {onlineSessions.length}
+                </span>
               </div>
             </div>
 
-            <div className="studio-card rounded-2xl p-5 flex items-center gap-3.5">
-              <div className="h-10 w-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-                <Briefcase size={18} />
-              </div>
-              <div>
-                <span className="font-mono text-[10px] text-slate-400 uppercase block">Requests</span>
-                <span className="text-xl font-bold font-mono">{requests.length}</span>
-              </div>
-            </div>
-
-            <div className="studio-card rounded-2xl p-5 flex items-center gap-3.5">
-              <div className="h-10 w-10 rounded-xl bg-teal-500/10 text-teal-500 flex items-center justify-center shrink-0">
-                <ShoppingBag size={18} />
-              </div>
-              <div>
-                <span className="font-mono text-[10px] text-slate-400 uppercase block">Store Items</span>
-                <span className="text-xl font-bold font-mono">{products.length}</span>
-              </div>
-            </div>
-
-            <div className="studio-card rounded-2xl p-5 flex items-center gap-3.5">
-              <div className="h-10 w-10 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0">
-                <Mail size={18} />
-              </div>
-              <div>
-                <span className="font-mono text-[10px] text-slate-400 uppercase block">Unread Inbox</span>
-                <span className="text-xl font-bold font-mono">{unreadMessages}</span>
-              </div>
-            </div>
-
-            <div className="studio-card rounded-2xl p-5 flex items-center gap-3.5 col-span-2 lg:col-span-1">
-              <div className="h-10 w-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
-                <Radio size={18} />
-              </div>
-              <div>
-                <span className="font-mono text-[10px] text-slate-400 uppercase block">Team Online</span>
-                <span className="text-xl font-bold font-mono">{onlineSessions.length}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Navigation Pill Bar */}
-          <div className="flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-white dark:bg-teal-500 text-slate-950 shadow-sm font-bold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Icon size={13} />
-                  <span>{tab.label}</span>
-                  {tab.badge !== undefined && tab.badge > 0 && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-                        isActive
-                          ? 'bg-slate-950/15 text-slate-950'
-                          : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {tab.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Main Workspace Card */}
-          <div className="studio-card rounded-3xl p-6 sm:p-8 min-h-[420px]">
+            {/* Active Section Panel */}
+            <div className="rounded-[12px] border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#111214] p-6 sm:p-8 min-h-[460px]">
             {/* TAB 1: PROJECT REQUESTS */}
             {activeTab === 'requests' && (
               <div className="space-y-6">
@@ -1698,9 +1918,10 @@ export default function AdminDashboard() {
 
             {/* TAB 10: VISUAL PAGE BUILDER */}
             {activeTab === 'site-builder' && <SiteBuilderTab />}
+            </div>
           </div>
-        </div>
-      </main>
+        </main>
+      </div>
 
       {/* Reply Email Modal */}
       {replyingMessage && (
@@ -1764,8 +1985,6 @@ export default function AdminDashboard() {
         onClose={() => setPortfolioModalOpen(false)}
         onSaved={fetchAllAdminData}
       />
-
-      <Footer />
     </>
   );
 }

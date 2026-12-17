@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Space_Grotesk, JetBrains_Mono, DotGothic16 } from "next/font/google";
+import { Space_Grotesk, Inter, JetBrains_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { CartProvider } from "../context/CartContext";
 import { AdminProvider } from "../context/AdminContext";
@@ -14,28 +14,31 @@ import "./globals.css";
 const spaceGrotesk = Space_Grotesk({
   variable: "--font-space-grotesk",
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const dotGothic = DotGothic16({
-  variable: "--font-dot-gothic",
-  subsets: ["latin"],
-  weight: "400",
+  weight: ["400", "500", "600"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
   title: {
-    default: "ETERNALS STUDIO — Visual Identity, Motion & Web Engineering",
-    template: "%s | ETERNALS STUDIO",
+    default: "Eternals Studio — Brand Identity, Motion, 3D & Web",
+    template: "%s — Eternals Studio",
   },
   description:
-    "Bespoke brand systems, motion graphics, 3D assets, and custom web applications crafted for esports organizations, creators, and modern companies.",
+    "Multidisciplinary creative studio designing brand identities, motion graphics, 3D visuals, and web applications for teams, creators, and modern companies.",
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
@@ -55,7 +58,7 @@ export default function RootLayout({
     <ClerkProvider>
       <html lang="en" className="dark" suppressHydrationWarning>
         <body
-          className={`${spaceGrotesk.variable} ${jetbrainsMono.variable} ${dotGothic.variable} font-sans antialiased min-h-screen flex flex-col bg-[#f5f7fa] dark:bg-black text-slate-900 dark:text-white selection:bg-[#00FFDF] selection:text-black`}
+          className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} font-sans antialiased min-h-screen flex flex-col bg-[#FAFAFB] dark:bg-[#08090A] text-[#111214] dark:text-[#F5F5F7] selection:bg-[#00E5C3] selection:text-[#08090A] overflow-x-hidden`}
         >
           <SiteContentProvider>
             <AdminProvider>

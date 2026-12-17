@@ -197,13 +197,13 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     portfolioBannerImageUrl: '/eternals-logo.jpg'
   },
   hero: {
-    badgeText: 'Design, Motion & Engineering Collective',
-    titleLine1: 'Visual Systems Built for',
-    titleHighlight: 'Modern Brands & Esports',
-    description: 'Eternals Studio crafts bespoke brand identities, broadcast motion packages, 3D spatial assets, and production web applications built to stand apart.',
-    primaryCtaText: 'Start a Project',
-    primaryCtaLink: '/contact',
-    secondaryCtaText: 'Explore Work',
+    badgeText: 'Eternals Studio',
+    titleLine1: 'From the jersey',
+    titleHighlight: 'to the broadcast.',
+    description: 'We design brand identities, motion graphics, 3D visuals and websites for teams and creators.',
+    primaryCtaText: 'Start a project',
+    primaryCtaLink: '/contact?tab=request',
+    secondaryCtaText: 'View our work',
     secondaryCtaLink: '/portfolio',
     showHero: true
   },
@@ -336,30 +336,30 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     showTeamSection: true,
     showReviewsSection: true,
     showCtaBanner: true,
-    ctaBannerTitle: 'Ready to elevate your digital presence?',
-    ctaBannerDescription: 'Collaborate with our team of elite designers and developers to bring your vision to life.',
-    ctaBannerButtonText: 'Start a Project',
-    ctaBannerButtonLink: '/contact',
-    teamTitle: 'Meet the Creative Collective',
-    reviewsTitle: 'Trusted by Creators & Organizations',
-    statsTitle: 'Studio Milestones'
+    ctaBannerTitle: "Let's build something together.",
+    ctaBannerDescription: 'Tell us about your project, timeline, and goals. We respond within 24 to 48 hours.',
+    ctaBannerButtonText: 'Start a project',
+    ctaBannerButtonLink: '/contact?tab=request',
+    teamTitle: 'The people behind the work',
+    reviewsTitle: 'What our clients say',
+    statsTitle: 'Studio Overview'
   },
   aboutPage: {
-    headerTitle: 'Creating Visual Excellence',
-    headerSubtitle: 'Where ideas meet professional performance. We build digital identities for organizations across business and gaming fields.',
-    storyTitle: 'Our Mission',
-    storyContent: 'We are dedicated to enhancing the success of individuals and organizations across various fields, including business and esports, through our exceptional graphical and web expertise. We understand that compelling visuals and fast applications are essential in capturing attention.\n\nWhether it\'s creating stunning logos, immersive esports graphics, or engaging web interfaces, our team is committed to delivering high-quality solutions that elevate brands, solve complex logistics, and drive sustainable growth.',
-    visionTitle: 'Our Core Vision',
-    visionContent: 'To empower organizations, studios, and individual creators with cutting-edge visual systems and reliable digital infrastructure that commands attention.'
+    headerTitle: 'A multidisciplinary studio built for teams and creators.',
+    headerSubtitle: 'We partner with esports organizations, creators, and modern companies to design clear brand systems, broadcast motion, 3D visuals, and production websites.',
+    storyTitle: 'How we work',
+    storyContent: 'Eternals Studio started with a simple focus: give competitive teams, creators, and growing brands the same level of design craft and engineering rigor found at major studios.\n\nFrom team crests and jersey systems to live broadcast packages and full-stack Next.js platforms, every discipline works under one roof so your identity feels cohesive everywhere it appears.',
+    visionTitle: 'Our perspective',
+    visionContent: 'Good work does not need noise to stand out. We focus on clear typography, deliberate motion, reliable engineering, and deliverables your team can actually use.'
   },
   servicesPage: {
-    headerTitle: 'Our Services',
-    headerSubtitle: 'Custom development and creative design solutions tailored to match your specific workflow.',
+    headerTitle: 'Four disciplines, one studio.',
+    headerSubtitle: 'Web development, brand identity, 3D design, and motion graphics delivered by a cohesive team.',
     items: [
-      { id: 'svc-1', title: 'Web Development', desc: 'Custom React & Next.js applications, headless CMS, and fast web apps.', icon: 'Terminal', color: 'from-cyan-400 to-teal-500' },
-      { id: 'svc-2', title: 'Graphic Design', desc: 'Stunning visual identities, esports graphics, team branding kits.', icon: 'Palette', color: 'from-purple-400 to-indigo-500' },
-      { id: 'svc-3', title: '3D Modeling', desc: 'Detailed 3D product renders, spatial visualizations, character modeling.', icon: 'Box', color: 'from-pink-400 to-rose-500' },
-      { id: 'svc-4', title: 'Motion Graphics', desc: 'Dynamic animation sequences, video trailers, streaming transitions.', icon: 'Video', color: 'from-amber-400 to-orange-500' }
+      { id: 'svc-1', title: 'Web Development', desc: 'Custom Next.js websites, digital storefronts, client portals, and production web applications.', icon: 'Terminal', color: 'from-cyan-400 to-teal-500' },
+      { id: 'svc-2', title: 'Brand Identity', desc: 'Team crests, logotypes, typography systems, jersey graphics, and comprehensive brand guidelines.', icon: 'Palette', color: 'from-purple-400 to-indigo-500' },
+      { id: 'svc-3', title: '3D Design', desc: 'Product renders, hard-surface modeling, stage environments, and interactive web visuals.', icon: 'Box', color: 'from-pink-400 to-rose-500' },
+      { id: 'svc-4', title: 'Motion Graphics', desc: 'Broadcast packages, stinger transitions, launch trailers, and kinetic title sequences.', icon: 'Video', color: 'from-amber-400 to-orange-500' }
     ]
   },
   contactPage: {
@@ -368,14 +368,14 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     businessEmail: 'Eternalsanctuarygg@gmail.com',
     phone: '(240) 523-3976',
     discordUrl: 'https://discord.gg/eternals',
-    locationText: 'Remote First • Global Studio',
-    responseTimeText: '24 ~ 48 Hours Guaranteed'
+    locationText: 'Remote • Worldwide',
+    responseTimeText: '24–48 hour response'
   },
   footer: {
     copyrightText: `© ${new Date().getFullYear()} Eternals Studio. All rights reserved.`,
-    description: 'Bespoke graphic design, motion graphics, 3D assets, and web engineering for brands and organizations.',
+    description: 'Brand identity, motion graphics, 3D visuals, and web development for teams, creators, and modern companies.',
     twitterUrl: 'https://x.com/EternalsVisual',
-    githubUrl: 'https://github.com',
+    githubUrl: '',
     discordUrl: 'https://discord.gg/eternals'
   }
 };

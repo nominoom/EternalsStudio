@@ -6,21 +6,16 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import EditableText from '../components/EditableText';
 import HeroSection from '../components/HeroSection';
+import MediaRenderer from '../components/MediaRenderer';
+import PortfolioSvgCover from '../components/PortfolioSvgCover';
 import ReviewModal from '../components/ReviewModal';
 import { useSiteContent } from '../context/SiteContentContext';
 import {
-  ArrowRight,
-  Terminal,
-  Palette,
-  Box,
-  Video,
-  Star,
-  Award,
-  Coins,
-  Users,
-  MessageSquarePlus,
-  CheckCircle2,
-} from 'lucide-react';
+  PortfolioProject,
+  STATIC_PORTFOLIO_PROJECTS,
+  slugifyPortfolioId,
+} from '../lib/portfolioCatalog';
+import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface LiveReview {
   id: string;
@@ -32,363 +27,508 @@ interface LiveReview {
   verified?: boolean;
 }
 
+const DISCIPLINES = [
+  {
+    name: 'Web Development',
+    description:
+      'Production Next.js websites, digital storefronts, client portals, and custom web applications built for speed and clarity.',
+    categoryHref: '/portfolio?category=design',
+    exampleLabel: 'View web & design work',
+  },
+  {
+    name: 'Brand Identity',
+    description:
+      'Team crests, logotypes, typography systems, jersey graphics, and brand guidelines built to hold up across apparel and broadcast.',
+    categoryHref: '/portfolio?category=branding',
+    exampleLabel: 'View branding work',
+  },
+  {
+    name: '3D Design',
+    description:
+      'Product renders, hard-surface modeling, stage environments, and physically based lookdev for campaigns and web.',
+    categoryHref: '/portfolio?category=3d',
+    exampleLabel: 'View 3D work',
+  },
+  {
+    name: 'Motion Graphics',
+    description:
+      'Broadcast packages, stinger transitions, launch trailers, and animated identity systems engineered for live production.',
+    categoryHref: '/portfolio?category=esports',
+    exampleLabel: 'View motion work',
+  },
+];
+
+function ProjectMedia({ project }: { project: PortfolioProject }) {
+  const media =
+    project.animated_graphic_url ||
+    (project.gallery_urls && project.gallery_urls[0]) ||
+    project.image_url;
+
+  if (media) {
+    return (
+      <MediaRenderer
+        src={media}
+        alt={project.title}
+        className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+      />
+    );
+  }
+  return (
+    <div className="w-full h-full transition-transform duration-700 ease-out group-hover:scale-[1.03]">
+      <PortfolioSvgCover svgKey={project.svg_key} />
+    </div>
+  );
+}
+
 export default function Home() {
-  const { siteContent, updateSiteContent, updateStat } = useSiteContent();
+  const { siteContent, updateSiteContent } = useSiteContent();
+  const [projects, setProjects] = useState<PortfolioProject[]>(STATIC_PORTFOLIO_PROJECTS);
   const [liveReviews, setLiveReviews] = useState<LiveReview[]>([]);
+  const [activeReviewIdx, setActiveReviewIdx] = useState(0);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
 
-  const loadReviews = async () => {
-    try {
-      const res = await fetch('/api/reviews', { cache: 'no-store' });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.reviews)) {
-        setLiveReviews(data.reviews);
-      }
-    } catch {
-      // Fallback to siteContent.reviews
-    }
-  };
-
   useEffect(() => {
+    const loadPortfolio = async () => {
+      try {
+        const res = await fetch('/api/portfolio', { cache: 'no-store' });
+        const data = await res.json();
+        if (res.ok && Array.isArray(data.projects) && data.projects.length > 0) {
+          const localCustom =
+            typeof window !== 'undefined'
+              ? JSON.parse(localStorage.getItem('localCustomPortfolio') || '[]')
+              : [];
+          const deletedLocal =
+            typeof window !== 'undefined'
+              ? JSON.parse(localStorage.getItem('deletedPortfolioIds') || '[]')
+              : [];
+          const merged = [...data.projects];
+          for (const lp of localCustom) {
+            const lid = lp.id || slugifyPortfolioId(lp.title || 'custom');
+            if (!merged.some((p) => p.id === lid)) {
+              merged.unshift({ ...lp, id: lid, desc: lp.description || lp.desc || '' });
+            }
+          }
+          const filtered = merged.filter((p) => !deletedLocal.includes(p.id));
+          if (filtered.length > 0) setProjects(filtered);
+        }
+      } catch {
+        // Retain STATIC_PORTFOLIO_PROJECTS fallback
+      }
+    };
+
+    const loadReviews = async () => {
+      try {
+        const res = await fetch('/api/reviews', { cache: 'no-store' });
+        const data = await res.json();
+        if (res.ok && Array.isArray(data.reviews)) {
+          setLiveReviews(data.reviews);
+        }
+      } catch {
+        // Fallback to siteContent.reviews
+      }
+    };
+
+    loadPortfolio();
     loadReviews();
   }, []);
 
   const displayedReviews: LiveReview[] =
     liveReviews.length > 0 ? liveReviews : siteContent.reviews || [];
 
-  const services = [
-    {
-      index: '01',
-      title: 'Web Engineering',
-      description:
-        'Custom Next.js & React applications, storefront integrations, client portals, and headless CMS infrastructure.',
-      icon: <Terminal size={20} />,
-    },
-    {
-      index: '02',
-      title: 'Brand & Visual Identity',
-      description:
-        'Bespoke crests, esports monograms, typography systems, team jersey vectors, and full brand guidelines.',
-      icon: <Palette size={20} />,
-    },
-    {
-      index: '03',
-      title: '3D & Spatial Lookdev',
-      description:
-        '4K PBR product renders, hard-surface 3D modeling, stage environments, and interactive web assets.',
-      icon: <Box size={20} />,
-    },
-    {
-      index: '04',
-      title: 'Motion & Broadcast',
-      description:
-        '60fps stinger transitions, stream HUDs, kinetic typography trailers, and tournament broadcast packages.',
-      icon: <Video size={20} />,
-    },
-  ];
+  const safeReviewIdx =
+    displayedReviews.length > 0 ? activeReviewIdx % displayedReviews.length : 0;
+  const activeReview = displayedReviews[safeReviewIdx];
+
+  // Prioritize projects with real uploaded/photography imagery for the hero spotlight
+  const heroProject =
+    projects.find((p) => p.image_url && !p.image_url.includes('eternals-logo')) ||
+    projects[0] ||
+    null;
+
+  // Select 4 strong projects for Selected Work (excluding duplicate hero if we have enough)
+  const selectedWork = (
+    projects.length > 4 && heroProject
+      ? [heroProject, ...projects.filter((p) => p.id !== heroProject.id)].slice(0, 4)
+      : projects.slice(0, 4)
+  );
 
   return (
     <>
       <Navbar />
 
-      <main className="flex-1 relative overflow-hidden bg-transparent text-slate-900 dark:text-slate-100">
-        {/* Hero Section */}
-        <HeroSection />
+      <main className="flex-1 bg-[#FAFAFB] dark:bg-[#08090A] text-[#111214] dark:text-[#F5F5F7]">
+        {/* SECTION 1 — HERO */}
+        <HeroSection featuredProject={heroProject} />
 
-        {/* Cyber-Tactical Marquee Ticker Strip (eternalsgg.com signature) */}
-        <section className="relative z-10 border-t border-slate-200/70 dark:border-white/10 bg-slate-100/80 dark:bg-[#050608]/95 overflow-hidden py-3">
-          <div className="animate-marquee flex items-center gap-10 whitespace-nowrap font-dot-matrix text-xs sm:text-sm uppercase tracking-[0.22em] text-slate-700 dark:text-slate-300">
-            {[0, 1].map((dup) => (
-              <div key={dup} className="flex items-center gap-10 pr-10">
-                <span className="text-slate-900 dark:text-[#00FFDF]">ETERNALS STUDIO</span>
-                <span className="text-[#7F27FF]">//</span>
-                <span>WEB ENGINEERING</span>
-                <span className="text-[#00FFDF]">//</span>
-                <span>ESPORTS BRAND IDENTITY</span>
-                <span className="text-[#7F27FF]">//</span>
-                <span>3D LOOKDEV &amp; SPATIAL</span>
-                <span className="text-[#00FFDF]">//</span>
-                <span>BROADCAST MOTION</span>
-                <span className="text-[#7F27FF]">//</span>
-                <span>1-OF-1 DIGITAL DROPS</span>
-                <span className="text-[#00FFDF]">//</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Metrics Strip */}
-        <section className="relative z-10 border-y border-slate-200/70 dark:border-white/10 bg-white/60 dark:bg-black/80 backdrop-blur-md">
-          <div className="mx-auto max-w-7xl px-6 sm:px-8 py-10 grid grid-cols-2 md:grid-cols-4 gap-8">
-            {siteContent.stats.map((stat) => (
-              <div key={stat.id} className="flex flex-col gap-1">
-                <span className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-[#00FFDF] font-dot-matrix dark:glow-text-primary">
-                  <EditableText
-                    value={stat.value}
-                    label="Stat Value"
-                    onChange={(val) => updateStat(stat.id, { value: val })}
-                  />
-                </span>
-                <span className="text-[11px] font-mono font-medium text-slate-500 dark:text-slate-400 uppercase tracking-[0.18em]">
-                  <EditableText
-                    value={stat.label}
-                    label="Stat Label"
-                    onChange={(val) => updateStat(stat.id, { label: val })}
-                  />
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Core Capabilities */}
-        {siteContent.sections.showServicesGrid && (
-          <section className="relative z-10 mx-auto max-w-7xl px-6 sm:px-8 py-20 space-y-12">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-              <div className="space-y-2 max-w-xl">
-                <span className="font-mono text-xs uppercase tracking-[0.22em] text-slate-700 dark:text-[#00FFDF] font-semibold">
-                  // 01 Capabilities
-                </span>
-                <h2 className="font-dot-matrix text-3xl sm:text-4xl uppercase text-slate-950 dark:text-white">
-                  <EditableText
-                    value={siteContent.servicesPage.headerTitle || 'Studio Disciplines'}
-                    label="Services Heading"
-                    onChange={(val) =>
-                      updateSiteContent({
-                        servicesPage: { ...siteContent.servicesPage, headerTitle: val },
-                      })
-                    }
-                  />
+        {/* SECTION 2 — SELECTED WORK */}
+        {siteContent.sections.showPortfolioShowcase !== false && selectedWork.length > 0 && (
+          <section className="mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-12 py-20 md:py-32 lg:py-36">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12 md:mb-16">
+              <div className="max-w-2xl">
+                <h2 className="text-section text-[#111214] dark:text-[#F5F5F7]">
+                  Selected work
                 </h2>
+                <p className="mt-3 text-[16px] sm:text-[17px] text-[#52555E] dark:text-[#A1A1A6]">
+                  Recent identities, broadcast systems, 3D visuals, and web platforms.
+                </p>
               </div>
               <Link
-                href="/services"
-                className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-[0.12em] font-semibold text-slate-700 dark:text-[#00FFDF] hover:underline"
+                href="/portfolio"
+                className="inline-flex items-center gap-2 text-[15px] font-medium text-[#111214] dark:text-[#F5F5F7] hover:text-[#00B89C] dark:hover:text-[#00E5C3] transition-colors shrink-0"
               >
-                <span>View Full Process &amp; Services</span>
-                <ArrowRight size={14} />
+                <span>All projects</span>
+                <ArrowRight size={16} />
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {services.map((svc) => (
-                <div
-                  key={svc.index}
-                  className="group studio-card rounded-2xl p-6 flex flex-col justify-between gap-6 transition-all hover:-translate-y-1 hover:border-[#00FFDF]/40"
+            <div className="space-y-14 md:space-y-20">
+              {/* Lead full-width editorial feature */}
+              {selectedWork[0] && (
+                <Link
+                  href={`/portfolio/${encodeURIComponent(selectedWork[0].id)}`}
+                  className="group block"
                 >
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div className="h-10 w-10 rounded-lg bg-slate-100 dark:bg-black border border-slate-200/70 dark:border-white/10 text-slate-800 dark:text-[#00FFDF] flex items-center justify-center group-hover:border-[#00FFDF]/40 transition-colors">
-                        {svc.icon}
-                      </div>
-                      <span className="font-mono text-xs text-slate-500 group-hover:text-[#00FFDF] transition-colors">
-                        {svc.index}
-                      </span>
+                  <div className="relative aspect-[16/9] md:aspect-[21/10] w-full overflow-hidden rounded-[12px] bg-[#111214]">
+                    <ProjectMedia project={selectedWork[0]} />
+                  </div>
+                  <div className="mt-5 grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-8 items-baseline">
+                    <div className="md:col-span-5 flex items-baseline justify-between md:block">
+                      <h3 className="text-subheading text-[#111214] dark:text-[#F5F5F7] group-hover:text-[#00B89C] dark:group-hover:text-[#00E5C3] transition-colors">
+                        {selectedWork[0].title}
+                      </h3>
+                      <p className="text-[14px] text-[#52555E] dark:text-[#A1A1A6] mt-1">
+                        {selectedWork[0].subtitle}
+                      </p>
                     </div>
-                    <h3 className="font-bold text-lg text-slate-900 dark:text-white group-hover:text-[#00FFDF] transition-colors">
-                      {svc.title}
-                    </h3>
-                    <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                      {svc.description}
+                    <p className="md:col-span-7 text-[15px] leading-relaxed text-[#52555E] dark:text-[#A1A1A6] max-w-2xl">
+                      {selectedWork[0].desc}
                     </p>
                   </div>
+                </Link>
+              )}
+
+              {/* Asymmetric 7 / 5 editorial row */}
+              {selectedWork.length >= 3 && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-start">
                   <Link
-                    href="/contact"
-                    className="text-xs font-mono uppercase tracking-[0.12em] font-semibold text-slate-700 dark:text-slate-300 group-hover:text-[#00FFDF] inline-flex items-center gap-1 transition-colors"
+                    href={`/portfolio/${encodeURIComponent(selectedWork[1].id)}`}
+                    className="group block lg:col-span-7"
                   >
-                    <span>Inquire</span>
-                    <ArrowRight size={12} />
+                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[12px] bg-[#111214]">
+                      <ProjectMedia project={selectedWork[1]} />
+                    </div>
+                    <div className="mt-4 space-y-1.5">
+                      <div className="flex items-center justify-between gap-4">
+                        <h3 className="text-subheading text-[#111214] dark:text-[#F5F5F7] group-hover:text-[#00B89C] dark:group-hover:text-[#00E5C3] transition-colors">
+                          {selectedWork[1].title}
+                        </h3>
+                        <ArrowUpRight
+                          size={18}
+                          className="text-[#52555E] dark:text-[#A1A1A6] group-hover:text-[#00E5C3] transition-colors shrink-0"
+                        />
+                      </div>
+                      <p className="text-[14px] text-[#52555E] dark:text-[#A1A1A6]">
+                        {selectedWork[1].subtitle}
+                      </p>
+                      <p className="text-[15px] text-[#52555E] dark:text-[#A1A1A6] leading-relaxed pt-1 max-w-xl">
+                        {selectedWork[1].desc}
+                      </p>
+                    </div>
+                  </Link>
+
+                  <Link
+                    href={`/portfolio/${encodeURIComponent(selectedWork[2].id)}`}
+                    className="group block lg:col-span-5"
+                  >
+                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[12px] bg-[#111214]">
+                      <ProjectMedia project={selectedWork[2]} />
+                    </div>
+                    <div className="mt-4 space-y-1.5">
+                      <div className="flex items-center justify-between gap-4">
+                        <h3 className="text-subheading text-[#111214] dark:text-[#F5F5F7] group-hover:text-[#00B89C] dark:group-hover:text-[#00E5C3] transition-colors">
+                          {selectedWork[2].title}
+                        </h3>
+                        <ArrowUpRight
+                          size={18}
+                          className="text-[#52555E] dark:text-[#A1A1A6] group-hover:text-[#00E5C3] transition-colors shrink-0"
+                        />
+                      </div>
+                      <p className="text-[14px] text-[#52555E] dark:text-[#A1A1A6]">
+                        {selectedWork[2].subtitle}
+                      </p>
+                      <p className="text-[15px] text-[#52555E] dark:text-[#A1A1A6] leading-relaxed pt-1">
+                        {selectedWork[2].desc}
+                      </p>
+                    </div>
                   </Link>
                 </div>
-              ))}
+              )}
+
+              {/* Fourth featured project */}
+              {selectedWork[3] && (
+                <Link
+                  href={`/portfolio/${encodeURIComponent(selectedWork[3].id)}`}
+                  className="group grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center pt-4"
+                >
+                  <div className="lg:col-span-5 order-2 lg:order-1 space-y-3">
+                    <p className="text-[13px] font-mono text-[#52555E] dark:text-[#A1A1A6]">
+                      {selectedWork[3].subtitle}
+                    </p>
+                    <h3 className="text-subheading text-[#111214] dark:text-[#F5F5F7] group-hover:text-[#00B89C] dark:group-hover:text-[#00E5C3] transition-colors">
+                      {selectedWork[3].title}
+                    </h3>
+                    <p className="text-[15px] leading-relaxed text-[#52555E] dark:text-[#A1A1A6]">
+                      {selectedWork[3].desc}
+                    </p>
+                    <span className="inline-flex items-center gap-1.5 pt-2 text-[14px] font-medium text-[#111214] dark:text-[#F5F5F7] group-hover:text-[#00B89C] dark:group-hover:text-[#00E5C3] transition-colors">
+                      <span>Read case study</span>
+                      <ArrowUpRight size={15} />
+                    </span>
+                  </div>
+                  <div className="lg:col-span-7 order-1 lg:order-2 relative aspect-[16/10] w-full overflow-hidden rounded-[12px] bg-[#111214]">
+                    <ProjectMedia project={selectedWork[3]} />
+                  </div>
+                </Link>
+              )}
             </div>
           </section>
         )}
 
-        {/* Loyalty & Partner Program Spotlight Section */}
-        <section className="mx-auto max-w-7xl px-6 sm:px-8 py-10">
-          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-[#07090D] text-white p-8 sm:p-12 lg:p-14 relative overflow-hidden shadow-2xl">
-            <div className="absolute right-0 top-0 w-96 h-96 bg-[#00FFDF]/10 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -left-20 bottom-0 w-80 h-80 bg-[#7F27FF]/12 rounded-full blur-3xl pointer-events-none" />
-            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-              <div className="lg:col-span-7 space-y-5">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-[#00FFDF]/10 border border-[#00FFDF]/30 text-[#00FFDF] font-mono text-[11px] uppercase tracking-[0.16em] font-semibold">
-                  <Award size={13} />
-                  <span>// 02 Loyalty &amp; Partner Program</span>
-                </div>
-                <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">
-                  Partner with Eternals Studio &amp; Earn Up to 20% Weekly Commission
-                </h2>
-                <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
-                  Built for esports organizations, creators, tournament hosts, and agencies. Earn Studio Loyalty Points on every purchase, unlock audience discount codes, and receive weekly Friday revenue-share payouts.
-                </p>
-                <div className="flex flex-wrap items-center gap-3 pt-2">
-                  <Link
-                    href="/partners#apply-form"
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#00FFDF] hover:bg-[#00E6C8] text-black font-bold font-mono uppercase tracking-[0.08em] text-xs shadow-[0_0_24px_rgba(0,255,223,0.18)] transition-all"
-                  >
-                    <span>Apply for Partnership</span>
-                    <ArrowRight size={14} />
-                  </Link>
-                  <Link
-                    href="/partners"
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-white/15 hover:border-[#00FFDF]/40 text-slate-200 font-semibold font-mono uppercase tracking-[0.08em] text-xs transition-all"
-                  >
-                    <span>Compare Bronze, Silver &amp; VIP Tiers</span>
-                  </Link>
-                </div>
-              </div>
-
-              <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="p-5 rounded-xl bg-black/70 border border-white/10 space-y-2">
-                  <Coins size={18} className="text-[#00FFDF]" />
-                  <h3 className="font-bold text-sm text-white">10%–20% Revenue Share</h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Disbursed every Friday on referred commissions &amp; store bundles.
+        {/* SECTION 3 — SERVICES */}
+        {siteContent.sections.showServicesGrid && (
+          <section className="border-t border-black/[0.08] dark:border-white/[0.08] bg-[#F2F3F5]/60 dark:bg-[#111214]">
+            <div className="mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-12 py-20 md:py-32 lg:py-36">
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-14 md:mb-16">
+                <div className="max-w-2xl">
+                  <h2 className="text-section text-[#111214] dark:text-[#F5F5F7]">
+                    <EditableText
+                      value={siteContent.servicesPage.headerTitle || 'Services'}
+                      label="Services Heading"
+                      onChange={(val) =>
+                        updateSiteContent({
+                          servicesPage: { ...siteContent.servicesPage, headerTitle: val },
+                        })
+                      }
+                    />
+                  </h2>
+                  <p className="mt-3 text-[16px] sm:text-[17px] text-[#52555E] dark:text-[#A1A1A6]">
+                    Four core disciplines working together from initial concept to launch.
                   </p>
                 </div>
-                <div className="p-5 rounded-xl bg-black/70 border border-white/10 space-y-2">
-                  <Users size={18} className="text-[#C499FF]" />
-                  <h3 className="font-bold text-sm text-white">Client Loyalty Points</h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Earn 1 point per $1 spent — redeemable for asset drops &amp; discounts.
-                  </p>
-                </div>
-                <div className="sm:col-span-2 p-4 rounded-xl bg-black/60 border border-white/10 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-2.5 text-xs text-slate-300">
-                    <CheckCircle2 size={15} className="text-[#00FFDF] shrink-0" />
-                    <span>Open to streamers, clans, agencies &amp; repeat clients</span>
-                  </div>
-                  <Link
-                    href="/partners"
-                    className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#00FFDF] hover:underline shrink-0"
-                  >
-                    Learn More &rarr;
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Client Reviews Section (Now with Public Review Submission!) */}
-        {siteContent.sections.showReviewsSection && (
-          <section className="mx-auto max-w-7xl px-6 sm:px-8 py-20 space-y-12">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-              <div className="space-y-2 max-w-2xl">
-                <div className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.22em] text-slate-700 dark:text-[#00FFDF] font-semibold">
-                  <Star size={13} className="fill-[#00FFDF] text-[#00FFDF]" />
-                  <span>// 03 Client Signals</span>
-                </div>
-                <h2 className="font-dot-matrix text-3xl sm:text-4xl uppercase text-slate-950 dark:text-white">
-                  <EditableText
-                    value={siteContent.sections?.reviewsTitle || 'Trusted by Creators & Organizations'}
-                    label="Reviews Title"
-                    onChange={(val) =>
-                      updateSiteContent({
-                        sections: { ...siteContent.sections, reviewsTitle: val },
-                      })
-                    }
-                  />
-                </h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  Real feedback submitted directly by our clients, partners, and store buyers.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setReviewModalOpen(true)}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-slate-900 dark:bg-[#00FFDF] hover:bg-slate-800 dark:hover:bg-[#00E6C8] text-white dark:text-black font-bold font-mono uppercase tracking-[0.08em] text-xs shadow-sm transition-all cursor-pointer self-start md:self-auto"
-              >
-                <MessageSquarePlus size={15} />
-                <span>Leave a Review</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {displayedReviews.slice(0, 8).map((rev) => (
-                <div
-                  key={rev.id}
-                  className="studio-card rounded-2xl p-6 flex flex-col justify-between gap-5 transition-all hover:-translate-y-0.5 hover:border-[#00FFDF]/40"
+                <Link
+                  href="/services"
+                  className="inline-flex items-center gap-2 text-[15px] font-medium text-[#111214] dark:text-[#F5F5F7] hover:text-[#00B89C] dark:hover:text-[#00E5C3] transition-colors shrink-0"
                 >
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-0.5 text-[#00FFDF]">
-                        {[...Array(Math.max(1, Math.min(5, rev.rating || 5)))].map((_, i) => (
-                          <Star key={i} size={14} className="fill-[#00FFDF] text-[#00FFDF]" />
-                        ))}
-                      </div>
-                      {rev.verified && (
-                        <span className="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#00FFDF]/10 text-slate-700 dark:text-[#00FFDF] border border-[#00FFDF]/25">
-                          Verified
+                  <span>Explore services</span>
+                  <ArrowRight size={16} />
+                </Link>
+              </div>
+
+              <div className="divide-y divide-black/[0.08] dark:divide-white/[0.08] border-y border-black/[0.08] dark:border-white/[0.08]">
+                {DISCIPLINES.map((discipline) => (
+                  <div
+                    key={discipline.name}
+                    className="group py-8 md:py-10 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-10 items-baseline transition-colors"
+                  >
+                    <h3 className="lg:col-span-4 text-subheading text-[#111214] dark:text-[#F5F5F7]">
+                      {discipline.name}
+                    </h3>
+                    <p className="lg:col-span-5 text-[15px] sm:text-[16px] leading-relaxed text-[#52555E] dark:text-[#A1A1A6]">
+                      {discipline.description}
+                    </p>
+                    <div className="lg:col-span-3 lg:text-right pt-1 lg:pt-0">
+                      <Link
+                        href={discipline.categoryHref}
+                        className="inline-flex items-center gap-1.5 text-[14px] font-medium text-[#52555E] dark:text-[#A1A1A6] hover:text-[#00B89C] dark:hover:text-[#00E5C3] transition-colors"
+                      >
+                        <span>{discipline.exampleLabel}</span>
+                        <ArrowUpRight size={15} />
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* SECTION 4 — THE STUDIO */}
+        <section className="mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-12 py-20 md:py-32 lg:py-36">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+            <div className="lg:col-span-5 space-y-6">
+              <h2 className="text-section text-[#111214] dark:text-[#F5F5F7]">
+                The studio
+              </h2>
+              <p className="text-[17px] leading-relaxed text-[#52555E] dark:text-[#A1A1A6]">
+                <EditableText
+                  value={
+                    siteContent.aboutPage.headerSubtitle ||
+                    'We partner with esports organizations, creators, and modern companies to design clear brand systems, broadcast motion, 3D visuals, and production websites.'
+                  }
+                  label="Studio Summary"
+                  multiline
+                  onChange={(val) =>
+                    updateSiteContent({
+                      aboutPage: { ...siteContent.aboutPage, headerSubtitle: val },
+                    })
+                  }
+                />
+              </p>
+              <Link
+                href="/about"
+                className="inline-flex items-center gap-2 text-[15px] font-medium text-[#111214] dark:text-[#F5F5F7] hover:text-[#00B89C] dark:hover:text-[#00E5C3] transition-colors"
+              >
+                <span>About Eternals Studio</span>
+                <ArrowRight size={16} />
+              </Link>
+            </div>
+
+            <div className="lg:col-span-7">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-8">
+                {siteContent.team.slice(0, 6).map((member) => (
+                  <div key={member.id} className="space-y-3">
+                    <div className="aspect-square w-full overflow-hidden rounded-[10px] bg-[#F2F3F5] dark:bg-[#171819] border border-black/[0.06] dark:border-white/[0.06] flex items-center justify-center">
+                      {member.avatarUrl ? (
+                        <img
+                          src={member.avatarUrl}
+                          alt={member.name}
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span className="font-display text-2xl font-semibold text-[#52555E] dark:text-[#A1A1A6]">
+                          {member.initial || member.name.charAt(0)}
                         </span>
                       )}
                     </div>
-                    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                      &ldquo;{rev.content}&rdquo;
-                    </p>
+                    <div>
+                      <div className="text-[15px] font-medium text-[#111214] dark:text-[#F5F5F7]">
+                        {member.name}
+                      </div>
+                      <div className="text-[13px] text-[#52555E] dark:text-[#A1A1A6] mt-0.5">
+                        {member.role}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* SECTION 5 — CLIENT FEEDBACK */}
+        {siteContent.sections.showReviewsSection && activeReview && (
+          <section className="border-t border-black/[0.08] dark:border-white/[0.08] bg-[#F2F3F5]/60 dark:bg-[#111214]">
+            <div className="mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-12 py-20 md:py-32">
+              <div className="max-w-4xl">
+                <p className="text-[13px] font-medium text-[#52555E] dark:text-[#A1A1A6] mb-8">
+                  Client feedback
+                </p>
+
+                <blockquote className="font-display text-2xl sm:text-3xl md:text-[2.15rem] leading-[1.3] tracking-[-0.02em] text-[#111214] dark:text-[#F5F5F7]">
+                  &ldquo;{activeReview.content}&rdquo;
+                </blockquote>
+
+                <div className="mt-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 pt-8 border-t border-black/[0.08] dark:border-white/[0.08]">
+                  <div>
+                    <div className="text-[15px] font-medium text-[#111214] dark:text-[#F5F5F7]">
+                      {activeReview.author}
+                    </div>
+                    <div className="text-[14px] text-[#52555E] dark:text-[#A1A1A6] mt-0.5">
+                      {activeReview.role}
+                      {activeReview.company ? `, ${activeReview.company}` : ''}
+                    </div>
                   </div>
 
-                  <div className="pt-4 border-t border-slate-200/60 dark:border-white/10 flex items-center gap-3">
-                    <div className="h-9 w-9 rounded-lg bg-black border border-white/15 flex items-center justify-center text-[#00FFDF] font-mono font-bold text-xs shrink-0">
-                      {rev.author.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
-                        {rev.author}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {rev.role} &bull;{' '}
-                        <span className="text-slate-700 dark:text-[#C499FF] font-medium">
-                          {rev.company}
+                  <div className="flex items-center gap-4">
+                    {displayedReviews.length > 1 && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveReviewIdx((prev) =>
+                              prev === 0 ? displayedReviews.length - 1 : prev - 1
+                            )
+                          }
+                          aria-label="Previous testimonial"
+                          className="h-9 w-9 rounded-lg border border-black/[0.1] dark:border-white/[0.12] flex items-center justify-center text-[#111214] dark:text-[#F5F5F7] hover:border-black/[0.25] dark:hover:border-white/[0.28] transition-colors cursor-pointer"
+                        >
+                          <ChevronLeft size={16} />
+                        </button>
+                        <span className="font-mono text-[12px] text-[#52555E] dark:text-[#A1A1A6] px-1">
+                          {safeReviewIdx + 1} / {displayedReviews.length}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveReviewIdx((prev) => (prev + 1) % displayedReviews.length)
+                          }
+                          aria-label="Next testimonial"
+                          className="h-9 w-9 rounded-lg border border-black/[0.1] dark:border-white/[0.12] flex items-center justify-center text-[#111214] dark:text-[#F5F5F7] hover:border-black/[0.25] dark:hover:border-white/[0.28] transition-colors cursor-pointer"
+                        >
+                          <ChevronRight size={16} />
+                        </button>
                       </div>
-                    </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setReviewModalOpen(true)}
+                      className="text-[14px] font-medium text-[#52555E] dark:text-[#A1A1A6] hover:text-[#111214] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
+                    >
+                      Leave a review
+                    </button>
                   </div>
                 </div>
-              ))}
+              </div>
             </div>
           </section>
         )}
 
-        {/* Bottom CTA */}
+        {/* SECTION 6 — CONTACT */}
         {siteContent.sections.showCtaBanner && (
-          <section className="mx-auto max-w-7xl px-6 sm:px-8 pb-20">
-            <div className="studio-card rounded-2xl p-10 sm:p-14 flex flex-col md:flex-row md:items-center justify-between gap-8 relative overflow-hidden">
-              <div className="absolute right-0 bottom-0 w-72 h-72 bg-[#7F27FF]/10 rounded-full blur-3xl pointer-events-none" />
-              <div className="space-y-2 max-w-2xl relative z-10">
-                <h2 className="text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white">
-                  <EditableText
-                    value={siteContent.sections.ctaBannerTitle}
-                    label="CTA Title"
-                    onChange={(val) =>
-                      updateSiteContent({
-                        sections: { ...siteContent.sections, ctaBannerTitle: val },
-                      })
-                    }
-                  />
-                </h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-                  <EditableText
-                    value={siteContent.sections.ctaBannerDescription}
-                    label="CTA Description"
-                    multiline
-                    onChange={(val) =>
-                      updateSiteContent({
-                        sections: { ...siteContent.sections, ctaBannerDescription: val },
-                      })
-                    }
-                  />
-                </p>
+          <section className="border-t border-black/[0.08] dark:border-white/[0.08]">
+            <div className="mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-12 py-24 md:py-36">
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-8">
+                <div className="max-w-2xl space-y-4">
+                  <h2 className="text-section text-[#111214] dark:text-[#F5F5F7]">
+                    <EditableText
+                      value={
+                        siteContent.sections.ctaBannerTitle ||
+                        "Let's build something together."
+                      }
+                      label="CTA Title"
+                      onChange={(val) =>
+                        updateSiteContent({
+                          sections: { ...siteContent.sections, ctaBannerTitle: val },
+                        })
+                      }
+                    />
+                  </h2>
+                  <p className="text-[17px] text-[#52555E] dark:text-[#A1A1A6] leading-relaxed">
+                    <EditableText
+                      value={
+                        siteContent.sections.ctaBannerDescription ||
+                        'Tell us about your project, timeline, and goals. We respond within 24 to 48 hours.'
+                      }
+                      label="CTA Description"
+                      multiline
+                      onChange={(val) =>
+                        updateSiteContent({
+                          sections: { ...siteContent.sections, ctaBannerDescription: val },
+                        })
+                      }
+                    />
+                  </p>
+                </div>
+
+                <Link
+                  href="/contact?tab=request"
+                  className="inline-flex items-center justify-center rounded-lg bg-[#00E5C3] hover:bg-[#19EFD0] text-[#08090A] font-medium text-[15px] px-7 py-3.5 transition-colors duration-200 shrink-0 self-start md:self-auto"
+                >
+                  {siteContent.sections.ctaBannerButtonText || 'Start a project'}
+                </Link>
               </div>
-              <Link
-                href={siteContent.sections.ctaBannerButtonLink || '/contact'}
-                className="relative z-10 inline-flex items-center gap-2 px-7 py-3.5 text-xs font-mono uppercase tracking-[0.08em] font-bold text-black bg-[#00FFDF] hover:bg-[#00E6C8] rounded-lg shadow-[0_0_24px_rgba(0,255,223,0.18)] transition-all shrink-0 self-start md:self-auto"
-              >
-                <span>{siteContent.sections.ctaBannerButtonText || 'Start a Project'}</span>
-                <ArrowRight size={15} />
-              </Link>
             </div>
           </section>
         )}
@@ -399,6 +539,7 @@ export default function Home() {
         onClose={() => setReviewModalOpen(false)}
         onSubmitted={(newRev) => {
           setLiveReviews((prev) => [newRev, ...prev]);
+          setActiveReviewIdx(0);
         }}
       />
 

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useUser } from '@clerk/nextjs';
 import Navbar from '../../components/Navbar';
@@ -33,10 +34,32 @@ interface PendingAttachment {
 }
 
 export default function ContactPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <>
+          <Navbar />
+          <div className="min-h-[60vh] flex items-center justify-center bg-[#FAFAFB] dark:bg-[#08090A]">
+            <p className="text-[14px] text-[#52555E] dark:text-[#A1A1A6]">Loading…</p>
+          </div>
+          <Footer />
+        </>
+      }
+    >
+      <ContactContent />
+    </React.Suspense>
+  );
+}
+
+function ContactContent() {
+  const searchParams = useSearchParams();
+  const paramTab = searchParams.get('tab') === 'request' ? 'request' : 'inquiry';
   const { user, isSignedIn } = useUser();
   const { siteContent } = useSiteContent();
 
-  const [formType, setFormType] = useState<'inquiry' | 'request'>('inquiry');
+  const [manualTab, setManualTab] = useState<'inquiry' | 'request' | null>(null);
+  const formType: 'inquiry' | 'request' = manualTab ?? paramTab;
+  const setFormType = (next: 'inquiry' | 'request') => setManualTab(next);
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -189,55 +212,54 @@ export default function ContactPage() {
     <>
       <Navbar />
 
-      <main className="flex-1 relative overflow-hidden bg-transparent text-slate-900 dark:text-slate-50 py-14 px-6 sm:px-8">
+      <main className="flex-1 bg-[#FAFAFB] dark:bg-[#08090A] text-[#111214] dark:text-[#F5F5F7] py-16 md:py-24 px-6 sm:px-10 lg:px-12">
         {/* Header */}
-        <section className="mx-auto max-w-7xl relative z-10 pb-10 mb-10 border-b border-slate-200/70 dark:border-white/10 space-y-3">
-          <span className="font-mono text-xs uppercase tracking-[0.22em] text-slate-700 dark:text-[#00FFDF] font-semibold">
-            // Direct Desk &amp; Project Intake
-          </span>
-          <h1 className="font-dot-matrix text-4xl sm:text-5xl uppercase tracking-tight text-slate-950 dark:text-white dark:glow-text-primary">
-            Contact Eternals Studio
+        <section className="mx-auto max-w-[1440px] pb-12 mb-12 border-b border-black/[0.08] dark:border-white/[0.08] space-y-4">
+          <h1 className="text-section text-[#111214] dark:text-[#F5F5F7]">
+            {formType === 'request' ? 'Start a project' : 'Contact'}
           </h1>
-          <p className="text-base text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
-            Reach our support desk for existing orders, or submit a structured Project Request to receive a quote and track progress directly in your Client Portal.
+          <p className="text-[17px] text-[#52555E] dark:text-[#A1A1A6] max-w-2xl leading-relaxed">
+            {formType === 'request'
+              ? 'Share your scope, timeline, and references. We will follow up with a quote and track deliverables in your Client Portal.'
+              : 'Reach our support desk for existing orders, or switch to Project Request to start a new commission.'}
           </p>
         </section>
 
         {/* 2-Column Layout */}
-        <section className="mx-auto max-w-7xl relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start mb-16">
+        <section className="mx-auto max-w-[1440px] grid grid-cols-1 lg:grid-cols-12 gap-10 items-start mb-16">
           {/* Left Form Card (7 cols) */}
-          <div className="lg:col-span-7 studio-card rounded-2xl p-7 sm:p-9">
+          <div className="lg:col-span-7 studio-card rounded-[12px] p-7 sm:p-9">
             {!showSuccess && (
-              <div className="grid grid-cols-2 gap-2 mb-7 bg-slate-100 dark:bg-black p-1.5 rounded-xl border border-slate-200/60 dark:border-white/10">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFormType('inquiry');
-                    setErrorMessage(null);
-                  }}
-                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg font-mono uppercase tracking-wider text-xs font-bold transition-all cursor-pointer ${
-                    formType === 'inquiry'
-                      ? 'bg-white dark:bg-[#00FFDF] shadow-sm text-slate-900 dark:text-black'
-                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <FileText size={14} />
-                  <span>General Inquiry</span>
-                </button>
+              <div className="grid grid-cols-2 gap-1.5 mb-8 bg-[#F2F3F5] dark:bg-[#08090A] p-1 rounded-[10px] border border-black/[0.08] dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => {
                     setFormType('request');
                     setErrorMessage(null);
                   }}
-                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg font-mono uppercase tracking-wider text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${
                     formType === 'request'
-                      ? 'bg-white dark:bg-[#00FFDF] shadow-sm text-slate-900 dark:text-black'
-                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                      ? 'bg-[#00E5C3] text-[#08090A]'
+                      : 'text-[#52555E] dark:text-[#A1A1A6] hover:text-[#111214] dark:hover:text-[#F5F5F7]'
                   }`}
                 >
                   <Briefcase size={14} />
-                  <span>Project Request</span>
+                  <span>Project request</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormType('inquiry');
+                    setErrorMessage(null);
+                  }}
+                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${
+                    formType === 'inquiry'
+                      ? 'bg-[#00E5C3] text-[#08090A]'
+                      : 'text-[#52555E] dark:text-[#A1A1A6] hover:text-[#111214] dark:hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  <FileText size={14} />
+                  <span>General inquiry</span>
                 </button>
               </div>
             )}
