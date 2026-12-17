@@ -94,11 +94,12 @@ export default function Home() {
       <main className="flex-1 relative overflow-hidden bg-transparent text-slate-900 dark:text-slate-100">
         {/* Hero Section */}
         {siteContent.hero.showHero && (
-          <section className="mx-auto max-w-7xl px-6 sm:px-8 pt-16 pb-16 md:pt-24 md:pb-20">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <section className="relative mx-auto max-w-7xl px-6 sm:px-8 pt-16 pb-16 md:pt-24 md:pb-20">
+            <div className="hero-glow" aria-hidden="true" />
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
               <div className="lg:col-span-7 flex flex-col items-start gap-6">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md text-[11px] font-mono uppercase tracking-[0.16em] font-semibold bg-slate-100 dark:bg-[#0A0C11] text-slate-800 dark:text-[#00FFDF] border border-slate-200/80 dark:border-[#00FFDF]/25">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#00FFDF] shadow-[0_0_8px_#00FFDF]" />
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded text-[11px] font-mono uppercase tracking-[0.18em] font-semibold bg-slate-100 dark:bg-[#0A0C11]/90 text-slate-800 dark:text-[#00FFDF] border border-slate-200/80 dark:border-[#00FFDF]/30 glow-primary">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#00FFDF] shadow-[0_0_8px_#00FFDF] animate-pulse" />
                   <EditableText
                     value={siteContent.hero.badgeText}
                     label="Hero Eyebrow"
@@ -108,7 +109,7 @@ export default function Home() {
                   />
                 </div>
 
-                <h1 className="text-4xl sm:text-6xl font-bold tracking-tight leading-[1.04] text-slate-950 dark:text-white">
+                <h1 className="text-4xl sm:text-6xl font-bold tracking-tight leading-[1.06] text-slate-950 dark:text-white uppercase">
                   <EditableText
                     value={siteContent.hero.titleLine1}
                     label="Hero Title Line 1"
@@ -116,7 +117,7 @@ export default function Home() {
                       updateSiteContent({ hero: { ...siteContent.hero, titleLine1: val } })
                     }
                   />{' '}
-                  <span className="text-slate-900 dark:text-[#00FFDF] block sm:inline">
+                  <span className="font-dot-matrix text-slate-900 dark:text-[#00FFDF] dark:glow-text-primary block sm:inline">
                     <EditableText
                       value={siteContent.hero.titleHighlight}
                       label="Hero Highlight"
@@ -176,7 +177,12 @@ export default function Home() {
 
               {/* Right Studio Feature Card */}
               <div className="lg:col-span-5">
-                <div className="studio-card rounded-2xl overflow-hidden p-2.5 bg-[#07090D] border-white/10">
+                <div className="relative kernel-hud-card rounded-2xl overflow-hidden p-2.5 bg-[#07090D] border-white/15 glow-primary">
+                  {/* Tactical HUD corner ticks */}
+                  <span className="pointer-events-none absolute top-2 left-2 h-3 w-3 border-t-2 border-l-2 border-[#00FFDF]/70 z-20" />
+                  <span className="pointer-events-none absolute top-2 right-2 h-3 w-3 border-t-2 border-r-2 border-[#00FFDF]/70 z-20" />
+                  <span className="pointer-events-none absolute bottom-2 left-2 h-3 w-3 border-b-2 border-l-2 border-[#7F27FF]/70 z-20" />
+                  <span className="pointer-events-none absolute bottom-2 right-2 h-3 w-3 border-b-2 border-r-2 border-[#7F27FF]/70 z-20" />
                   <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-black">
                     <EditableImage
                       src={siteContent.hero.bannerImageUrl || '/eternals-logo.jpg'}
@@ -209,19 +215,41 @@ export default function Home() {
           </section>
         )}
 
+        {/* Cyber-Tactical Marquee Ticker Strip (eternalsgg.com signature) */}
+        <section className="relative z-10 border-t border-slate-200/70 dark:border-white/10 bg-slate-100/80 dark:bg-[#050608]/95 overflow-hidden py-3">
+          <div className="animate-marquee flex items-center gap-10 whitespace-nowrap font-dot-matrix text-xs sm:text-sm uppercase tracking-[0.22em] text-slate-700 dark:text-slate-300">
+            {[0, 1].map((dup) => (
+              <div key={dup} className="flex items-center gap-10 pr-10">
+                <span className="text-slate-900 dark:text-[#00FFDF]">ETERNALS STUDIO</span>
+                <span className="text-[#7F27FF]">//</span>
+                <span>WEB ENGINEERING</span>
+                <span className="text-[#00FFDF]">//</span>
+                <span>ESPORTS BRAND IDENTITY</span>
+                <span className="text-[#7F27FF]">//</span>
+                <span>3D LOOKDEV &amp; SPATIAL</span>
+                <span className="text-[#00FFDF]">//</span>
+                <span>BROADCAST MOTION</span>
+                <span className="text-[#7F27FF]">//</span>
+                <span>1-OF-1 DIGITAL DROPS</span>
+                <span className="text-[#00FFDF]">//</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
         {/* Metrics Strip */}
-        <section className="border-y border-slate-200/70 dark:border-white/10 bg-white/60 dark:bg-[#050608]/80 backdrop-blur-sm">
+        <section className="relative z-10 border-y border-slate-200/70 dark:border-white/10 bg-white/60 dark:bg-black/80 backdrop-blur-md">
           <div className="mx-auto max-w-7xl px-6 sm:px-8 py-10 grid grid-cols-2 md:grid-cols-4 gap-8">
             {siteContent.stats.map((stat) => (
               <div key={stat.id} className="flex flex-col gap-1">
-                <span className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-[#00FFDF] font-mono">
+                <span className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-[#00FFDF] font-dot-matrix dark:glow-text-primary">
                   <EditableText
                     value={stat.value}
                     label="Stat Value"
                     onChange={(val) => updateStat(stat.id, { value: val })}
                   />
                 </span>
-                <span className="text-[11px] font-mono font-medium text-slate-500 dark:text-slate-400 uppercase tracking-[0.16em]">
+                <span className="text-[11px] font-mono font-medium text-slate-500 dark:text-slate-400 uppercase tracking-[0.18em]">
                   <EditableText
                     value={stat.label}
                     label="Stat Label"
@@ -235,13 +263,13 @@ export default function Home() {
 
         {/* Core Capabilities */}
         {siteContent.sections.showServicesGrid && (
-          <section className="mx-auto max-w-7xl px-6 sm:px-8 py-20 space-y-12">
+          <section className="relative z-10 mx-auto max-w-7xl px-6 sm:px-8 py-20 space-y-12">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
               <div className="space-y-2 max-w-xl">
                 <span className="font-mono text-xs uppercase tracking-[0.22em] text-slate-700 dark:text-[#00FFDF] font-semibold">
                   // 01 Capabilities
                 </span>
-                <h2 className="text-3xl sm:text-4xl font-bold text-slate-950 dark:text-white">
+                <h2 className="font-dot-matrix text-3xl sm:text-4xl uppercase text-slate-950 dark:text-white">
                   <EditableText
                     value={siteContent.servicesPage.headerTitle || 'Studio Disciplines'}
                     label="Services Heading"
@@ -372,7 +400,7 @@ export default function Home() {
                   <Star size={13} className="fill-[#00FFDF] text-[#00FFDF]" />
                   <span>// 03 Client Signals</span>
                 </div>
-                <h2 className="text-3xl sm:text-4xl font-bold text-slate-950 dark:text-white">
+                <h2 className="font-dot-matrix text-3xl sm:text-4xl uppercase text-slate-950 dark:text-white">
                   <EditableText
                     value={siteContent.sections?.reviewsTitle || 'Trusted by Creators & Organizations'}
                     label="Reviews Title"

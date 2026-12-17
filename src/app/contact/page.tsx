@@ -195,7 +195,7 @@ export default function ContactPage() {
           <span className="font-mono text-xs uppercase tracking-[0.22em] text-slate-700 dark:text-[#00FFDF] font-semibold">
             // Direct Desk &amp; Project Intake
           </span>
-          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-slate-950 dark:text-white">
+          <h1 className="font-dot-matrix text-4xl sm:text-5xl uppercase tracking-tight text-slate-950 dark:text-white dark:glow-text-primary">
             Contact Eternals Studio
           </h1>
           <p className="text-base text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">

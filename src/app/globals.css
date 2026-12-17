@@ -17,7 +17,7 @@
   --foreground: #ffffff;
   --surface: #0a0c11;
   --surface-muted: #07090d;
-  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.09);
   --accent-cyan: #00ffdf;
   --accent-purple: #7f27ff;
 }
@@ -36,9 +36,6 @@ html {
 
 body {
   background-color: var(--background);
-  background-image:
-    radial-gradient(circle at 14% 0%, rgba(0, 212, 184, 0.06), transparent 36%),
-    radial-gradient(circle at 86% 8%, rgba(127, 39, 255, 0.05), transparent 36%);
   color: var(--foreground);
   font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, -apple-system, sans-serif;
   letter-spacing: -0.01em;
@@ -47,36 +44,103 @@ body {
 
 .dark body {
   background-color: #000000;
-  background-image:
-    radial-gradient(ellipse 65% 40% at 15% -5%, rgba(0, 255, 223, 0.08), transparent 60%),
-    radial-gradient(ellipse 55% 35% at 88% 5%, rgba(127, 39, 255, 0.11), transparent 60%),
-    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 28px 28px;
+  color: #ffffff;
 }
 
 h1, h2, h3, h4 {
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }
 
-.font-hud {
+/* eternalsgg.com signature DotGothic16 dot-matrix HUD font */
+.font-hud,
+.font-dot-matrix {
   font-family: var(--font-dot-gothic), var(--font-jetbrains-mono), monospace;
+  letter-spacing: 0.05em;
 }
 
-/* Eternalsgg-inspired cyber-tactical dark surface card */
-.studio-card {
+.dark .font-dot-matrix {
+  text-shadow: 0 0 10px rgba(0, 255, 223, 0.18);
+}
+
+/* eternalsgg.com architectural 40px grid & centered hero bloom */
+.bg-grid-pattern {
+  background-image:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.04) 1px, transparent 1px),
+    linear-gradient(rgba(0, 0, 0, 0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.dark .bg-grid-pattern {
+  background-image:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.hero-glow {
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 255, 223, 0.14) 0%,
+    rgba(127, 39, 255, 0.11) 42%,
+    rgba(0, 0, 0, 0) 72%
+  );
+  width: min(820px, 100vw);
+  height: 440px;
+  position: absolute;
+  top: -140px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 0;
+}
+
+/* eternalsgg.com signature glows */
+.glow-primary {
+  box-shadow: 0 0 18px rgba(0, 255, 223, 0.22);
+}
+
+.glow-secondary {
+  box-shadow: 0 0 18px rgba(127, 39, 255, 0.26);
+}
+
+.glow-text-primary {
+  text-shadow: 0 0 14px rgba(0, 255, 223, 0.35);
+}
+
+.glow-text-secondary {
+  text-shadow: 0 0 14px rgba(127, 39, 255, 0.4);
+}
+
+/* eternalsgg.com frosted glass & kernel HUD card surfaces */
+.studio-card,
+.glass-card,
+.kernel-hud-card {
   background: var(--surface);
   border: 1px solid var(--border-subtle);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 28px -14px rgba(0, 0, 0, 0.1);
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.dark .studio-card {
-  background: linear-gradient(180deg, rgba(10, 12, 17, 0.96) 0%, rgba(7, 9, 13, 0.98) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 20px 44px -20px rgba(0, 0, 0, 0.85);
+.dark .studio-card,
+.dark .glass-card,
+.dark .kernel-hud-card {
+  background: rgba(10, 12, 17, 0.84);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 16px 40px rgba(0, 0, 0, 0.72);
 }
 
-.dark .studio-card:hover {
-  border-color: rgba(0, 255, 223, 0.28);
+.dark .studio-card:hover,
+.dark .glass-card:hover,
+.dark .kernel-hud-card:hover {
+  border-color: rgba(0, 255, 223, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(0, 255, 223, 0.12),
+    0 0 24px -6px rgba(0, 255, 223, 0.16),
+    0 18px 42px rgba(0, 0, 0, 0.8);
 }
 
 /* Signature Eternals primary accent button */
@@ -84,12 +148,35 @@ h1, h2, h3, h4 {
   background-color: #00ffdf;
   color: #000000;
   font-weight: 700;
+  box-shadow: 0 0 20px rgba(0, 255, 223, 0.22);
   transition: all 0.18s ease;
 }
 
 .eternals-btn-primary:hover {
   background-color: #00e6c8;
-  box-shadow: 0 0 24px -4px rgba(0, 255, 223, 0.45);
+  box-shadow: 0 0 28px rgba(0, 255, 223, 0.42);
+}
+
+/* eternalsgg.com infinite marquee ticker */
+@keyframes marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  flex-wrap: nowrap;
+  width: max-content;
+  will-change: transform;
+  animation: 38s linear infinite marquee;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
 }
 
 /* Clean custom scrollbars */

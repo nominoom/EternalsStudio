@@ -65,7 +65,7 @@ export default function AboutPage() {
                 // ABOUT ETERNALS STUDIO
               </span>
 
-              <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white">
+              <h1 className="font-dot-matrix text-3xl sm:text-5xl uppercase tracking-tight text-white glow-text-primary">
                 <EditableText
                   value={siteContent.aboutPage.headerTitle}
                   label="About Header Title"

@@ -31,7 +31,7 @@ export default function Navbar() {
   const { siteContent, cmsStore } = useSiteContent();
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null;
+    const savedTheme = localStorage.getItem('eternals_theme_v2') as 'light' | 'dark' | null;
     const initialTheme = savedTheme || 'dark';
 
     setTheme(initialTheme);
@@ -64,7 +64,7 @@ export default function Navbar() {
   const toggleTheme = () => {
     const nextTheme = theme === 'light' ? 'dark' : 'light';
     setTheme(nextTheme);
-    localStorage.setItem('theme', nextTheme);
+    localStorage.setItem('eternals_theme_v2', nextTheme);
 
     if (nextTheme === 'dark') {
       document.documentElement.classList.add('dark');
@@ -144,8 +144,10 @@ export default function Navbar() {
               />
             </div>
             <div className="flex flex-col">
-              <span className="leading-none tracking-[0.04em] uppercase">{siteContent.branding.siteName}</span>
-              <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-slate-500 dark:text-[#00FFDF]/80 mt-1">
+              <span className="font-dot-matrix leading-none tracking-[0.08em] uppercase text-base sm:text-lg dark:glow-text-primary">
+                {siteContent.branding.siteName}
+              </span>
+              <span className="text-[10px] font-mono uppercase tracking-[0.24em] text-slate-500 dark:text-[#00FFDF] mt-1">
                 STUDIO // VISUALS
               </span>
             </div>

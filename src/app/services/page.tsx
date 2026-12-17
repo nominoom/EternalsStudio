@@ -127,7 +127,7 @@ export default function ServicesPage() {
                 </span>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
+              <h1 className="font-dot-matrix text-4xl sm:text-5xl uppercase tracking-tight text-white glow-text-primary">
                 <EditableText
                   value={siteContent.servicesPage.headerTitle || 'Our Services'}
                   label="Services Header Title"
@@ -193,7 +193,7 @@ export default function ServicesPage() {
             <span className="font-mono text-xs uppercase tracking-[0.22em] text-slate-700 dark:text-[#00FFDF] font-semibold">
               // 01 Workflow
             </span>
-            <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h2 className="font-dot-matrix text-3xl uppercase tracking-tight text-slate-900 dark:text-white">
               Our 5-Stage Production Process
             </h2>
           </div>
@@ -221,7 +221,7 @@ export default function ServicesPage() {
             <span className="font-mono text-xs uppercase tracking-[0.22em] text-slate-700 dark:text-[#C499FF] font-semibold">
               // 02 Sectors
             </span>
-            <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h2 className="font-dot-matrix text-3xl uppercase tracking-tight text-slate-900 dark:text-white">
               Industries We Serve
             </h2>
           </div>

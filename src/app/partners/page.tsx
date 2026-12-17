@@ -145,8 +145,8 @@ export default function PartnersPage() {
             // Eternals Studio Ecosystem
           </div>
 
-          <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Partnership &amp; <span className="text-slate-900 dark:text-[#00FFDF]">Loyalty Program</span>
+          <h1 className="font-dot-matrix text-4xl sm:text-6xl uppercase tracking-tight text-slate-900 dark:text-white">
+            Partnership &amp; <span className="text-slate-900 dark:text-[#00FFDF] dark:glow-text-primary">Loyalty Program</span>
           </h1>
 
           <p className="text-base sm:text-xl font-medium text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
