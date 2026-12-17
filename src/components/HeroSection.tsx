@@ -245,7 +245,7 @@ export default function HeroSection() {
       ref={sectionRef}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      className="relative w-full min-h-[calc(100vh-4.5rem)] flex flex-col justify-between overflow-hidden bg-[#04070B] text-white border-b border-white/10"
+      className="relative w-full min-h-screen flex flex-col justify-between overflow-hidden bg-[#04070B] text-white border-b border-white/10"
     >
       {/* Atmospheric multi-stop radial lighting (teal top-right + violet lower-center) */}
       <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
@@ -281,7 +281,7 @@ export default function HeroSection() {
       </div>
 
       {/* Top Layer: Left Dot-Matrix Emblem (Right side intentionally clean) */}
-      <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-10 pt-8 sm:pt-12 flex items-start justify-between">
+      <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-10 pt-24 sm:pt-28 flex items-start justify-between">
         <DotMatrixEmblem />
       </div>
 
