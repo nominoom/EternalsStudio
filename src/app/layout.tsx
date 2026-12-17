@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Space_Grotesk, Inter, JetBrains_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { CartProvider } from "../context/CartContext";
 import { AdminProvider } from "../context/AdminContext";
@@ -10,27 +9,6 @@ import BubbleBackground from "../components/BubbleBackground";
 import TawkWidget from "../components/TawkWidget";
 import LiveEditorBar from "../components/LiveEditorBar";
 import "./globals.css";
-
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space-grotesk",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
-
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: {
@@ -57,8 +35,16 @@ export default function RootLayout({
   return (
     <ClerkProvider>
       <html lang="en" className="dark" suppressHydrationWarning>
+        <head>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+          <link
+            rel="stylesheet"
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+          />
+        </head>
         <body
-          className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} font-sans antialiased min-h-screen flex flex-col bg-[#FAFAFB] dark:bg-[#08090A] text-[#111214] dark:text-[#F5F5F7] selection:bg-[#00E5C3] selection:text-[#08090A] overflow-x-hidden`}
+          className="font-sans antialiased min-h-screen flex flex-col bg-[#FAFAFB] dark:bg-[#08090A] text-[#111214] dark:text-[#F5F5F7] selection:bg-[#00E5C3] selection:text-[#08090A] overflow-x-hidden"
         >
           <SiteContentProvider>
             <AdminProvider>

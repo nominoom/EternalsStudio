@@ -3,6 +3,9 @@
 @variant dark (&:where(.dark, .dark *));
 
 :root {
+  --font-space-grotesk: "Space Grotesk";
+  --font-inter: "Inter";
+  --font-jetbrains-mono: "JetBrains Mono";
   --background: #fafafb;
   --background-secondary: #f2f3f5;
   --surface: #ffffff;
